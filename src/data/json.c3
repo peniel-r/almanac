@@ -22,7 +22,7 @@ fn char Reader.peek(&self) => self.at < self.text.len ? self.text[self.at] : '\0
 
 fn void Reader.skip_space(&self)
 {
-	while (self.at < self.text.len && (self.text[self.at] == ' ' || self.text[self.at] == '\t')) self.at++;
+	while (self.at < self.text.len && self.text[self.at] <= ' ' && self.text[self.at] != 0) self.at++;
 }
 
 fn void? Reader.expect(&self, char c)
