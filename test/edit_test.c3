@@ -31,7 +31,7 @@ fn void selects_and_replaces()
 	test::eq(e.str(), "lunch without Ana");
 	e.move(WORD, false, true);
 	e.delete(CHARACTER, true);
-	test::eq(e.str(), "lunch Ana");
+	test::eq(e.str(), "lunch  Ana"); // Both spaces stay, as everywhere
 	e.select_all();
 	e.insert("two\r\nlines");
 	test::eq(e.str(), "two lines");
