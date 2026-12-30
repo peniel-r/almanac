@@ -1,0 +1,246 @@
+// What Almanac needs from Windows, apart from drawing.
+module almanac::win;
+import almanac::dates, almanac::look, std::os::win32;
+
+alias Window = Win32_HWND;
+
+struct SystemTime @private
+{
+	ushort year; ushort month; ushort weekday; ushort day; ushort hour; ushort minute; ushort second; ushort milliseconds;
+}
+
+struct ContrastTheme @private { uint size; uint flags; Char16* name; }
+struct Margins @private { int left; int right; int top; int bottom; }
+
+extern fn void get_local_time(SystemTime* time) @cname("GetLocalTime") @private;
+extern fn Win32_BOOL parameters_info(uint action, uint size, void* value, uint flags) @cname("SystemParametersInfoW") @private;
+extern fn uint system_color(int index) @cname("GetSysColor") @private;
+extern fn int extend_frame(Window window, Margins* margins) @cname("DwmExtendFrameIntoClientArea") @private;
+extern fn int set_attribute(Window window, uint attribute, void* value, uint size) @cname("DwmSetWindowAttribute") @private;
+extern fn int dwm_flush() @cname("DwmFlush") @private;
+extern fn Win32_BOOL query_counter(long* value) @cname("QueryPerformanceCounter") @private;
+extern fn Win32_BOOL query_frequency(long* value) @cname("QueryPerformanceFrequency") @private;
+extern fn void* shell_execute(Window window, WString verb, WString file, WString parameters, WString folder, int show) @cname("ShellExecuteW") @private;
+extern fn void* find_change(WString path, Win32_BOOL recursive, uint filter) @cname("FindFirstChangeNotificationW") @private;
+extern fn Win32_BOOL next_change(void* handle) @cname("FindNextChangeNotification") @private;
+extern fn void co_task_free(void* memory) @cname("CoTaskMemFree") @private;
+extern fn void* browse_for_folder(BrowseInfo* info) @cname("SHBrowseForFolderW") @private;
+extern fn Win32_BOOL path_from_list(void* list, Char16* path) @cname("SHGetPathFromIDListW") @private;
+extern fn Win32_BOOL notify_icon(uint message, NotifyIcon* data) @cname("Shell_NotifyIconW") @private;
+extern fn Win32_BOOL computer_name(Char16* name, uint* size) @cname("GetComputerNameW") @private;
+
+fn long now() // The local time, in minutes, as almanac::dates counts
+{
+	SystemTime t;
+	get_local_time(&t);
+	return dates::moment_of(dates::day_of(t.year, t.month, t.day), t.hour * 60 + t.minute);
+}
+
+fn int seconds_to_next_minute()
+{
+	SystemTime t;
+	get_local_time(&t);
+	return 60 - t.second;
+}
+
+fn double seconds() // Since some time, exact
+{
+	long count;
+	long frequency;
+	query_counter(&count);
+	query_frequency(&frequency);
+	return (double)count / (double)frequency;
+}
+
+fn void wait_for_screen() => dwm_flush();
+
+// ---- How the user has set up Windows
+
+struct Look
+{
+	Palette palette;
+	bool is_animated;
+	bool is_translucent;
+	float text_scale;
+}
+
+fn uint read_number(String key, String name, uint otherwise) @private => @pool()
+{
+	const Win32_HKEY CURRENT_USER = (Win32_HKEY)(uptr)0x80000001;
+	uint value;
+	uint size = 4;
+	const uint AS_NUMBER = 0x10;
+	WString wide_key = key.to_temp_wstring()!!;
+	return win32::regGetValueW(CURRENT_USER, wide_key, name.to_temp_wstring()!!, AS_NUMBER, null, &value, &size) == 0 ? value : otherwise;
+}
+
+fn uint from_bgr(uint color) @private => 0xFF000000 | (color & 0xFF) << 16 | (color & 0xFF00) | (color >> 16 & 0xFF);
+
+fn Look look_now()
+{
+	const String PERSONALIZE = `Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`;
+	Look look = { .is_animated = true, .is_translucent = read_number(PERSONALIZE, "EnableTransparency", 1) != 0 };
+	Win32_BOOL animates = 1;
+	if (parameters_info(0x1042, 0, &animates, 0)) look.is_animated = animates != 0;
+	look.text_scale = (float)read_number(`Software\Microsoft\Accessibility`, "TextScaleFactor", 100) / 100;
+	if (look.text_scale < 1 || look.text_scale > 2.25f) look.text_scale = 1;
+
+	ContrastTheme theme = { .size = ContrastTheme::size };
+	if (parameters_info(0x42, theme.size, &theme, 0) && theme.flags & 1)
+	{
+		uint background = from_bgr(system_color(5));
+		uint text = from_bgr(system_color(8));
+		look.is_animated = false;
+		look.is_translucent = false;
+		look.palette = {
+			.is_contrast = true, .is_dark = look::luminance(background) < 0.2f,
+			.pastel = background, .well = background, .field = background, .frost = background, .text = text, .muted = text,
+			.hairline = text, .accent = from_bgr(system_color(13)), .on_accent = from_bgr(system_color(14)), .negative = text,
+			.ink = text
+		};
+		return look;
+	}
+	bool is_dark = read_number(PERSONALIZE, "AppsUseLightTheme", 1) == 0;
+	uint accent = read_number(`Software\Microsoft\Windows\DWM`, "AccentColor", 0xFFD47800); // As BGR
+	look.palette = look::palette_create(from_bgr(accent), is_dark);
+	return look;
+}
+
+fn void set_backdrop(Window window, Look* look) // Behind the title and the header
+{
+	Win32_BOOL is_dark = look.palette.is_dark ? 1 : 0;
+	set_attribute(window, 20, &is_dark, 4);
+	int type = look.is_translucent ? 3 : 1; // Acrylic or nothing
+	Margins all = { -1, -1, -1, -1 };
+	Margins none;
+	extend_frame(window, look.is_translucent ? &all : &none);
+	set_attribute(window, 38, &type, 4);
+}
+
+// ---- Folders and programs
+
+fn String documents() // Temporary
+{
+	Win32_KNOWNFOLDERID id = { 0xFDD39AD0, 0x238F, 0x46AF, x"ADB46C85480369C7" };
+	return known_folder(&id);
+}
+
+fn String app_data() // Temporary
+{
+	Win32_KNOWNFOLDERID id = { 0x3EB685DB, 0x65F9, 0x4CF6, x"A03AE3EF65729F3D" };
+	return known_folder(&id);
+}
+
+fn String known_folder(Win32_KNOWNFOLDERID* id) @private
+{
+	Win32_PWSTR path;
+	defer co_task_free(path);
+	if (win32::shGetKnownFolderPath(id, 0, null, &path) != 0) return ".";
+	return string::tfrom_wstring((WString)path) ?? ".";
+}
+
+fn String pc_name() // Temporary, in small letters
+{
+	Char16[64] name;
+	uint size = name.len;
+	if (!computer_name(&name, &size)) return "pc";
+	String text = string::tfrom_utf16(name[:size]) ?? "pc";
+	return text.to_lower_tcopy();
+}
+
+fn void open_in_explorer(String path) => @pool()
+{
+	WString wide = path.to_temp_wstring() ?? null;
+	if (wide) shell_execute(null, null, wide, null, null, 1);
+}
+
+struct BrowseInfo @private
+{
+	Window owner; void* root; Char16* name; WString title; uint flags; void* callback; iptr parameter; int image;
+}
+
+fn String? choose_folder(Window owner) // Temporary
+{
+	Char16[260] path;
+	BrowseInfo info = { .owner = owner, .title = "The folder with your entries".to_temp_wstring()!!, .flags = 0x40 | 1 };
+	void* list = browse_for_folder(&info);
+	if (!list) return NOT_FOUND~;
+	defer co_task_free(list);
+	if (!path_from_list(list, &path)) return NOT_FOUND~;
+	return string::tfrom_wstring((WString)&path);
+}
+
+// A handle that is signaled when a file in the folder has changed, or null
+fn void* watch(String folder) => @pool()
+{
+	const uint NAMES_AND_WRITES = 1 | 0x10;
+	void* handle = find_change(folder.to_temp_wstring()!!, 0, NAMES_AND_WRITES);
+	return handle == win32::INVALID_HANDLE_VALUE ? null : handle;
+}
+
+fn void watch_on(void* handle) => next_change(handle);
+
+// ---- The clipboard
+
+const uint UNICODE_TEXT @private = 13;
+
+fn String paste(Window window) // Temporary
+{
+	if (!win32::openClipboard(window)) return "";
+	defer win32::closeClipboard();
+	void* data = win32::getClipboardData(UNICODE_TEXT);
+	if (!data) return "";
+	void* text = win32::globalLock(data);
+	if (!text) return "";
+	defer win32::globalUnlock(data);
+	return string::tfrom_wstring((WString)text) ?? "";
+}
+
+fn void copy(Window window, String text) => @pool()
+{
+	Char16[]? wide = text.to_temp_utf16();
+	if (catch wide) return;
+	if (text.len == 0 || !win32::openClipboard(window)) return;
+	defer win32::closeClipboard();
+	win32::emptyClipboard();
+	void* data = win32::globalAlloc(2, (usz)(wide.len + 1) * 2);
+	if (!data) return;
+	Char16* to = win32::globalLock(data);
+	mem::copy(to, wide.ptr, wide.len * 2);
+	to[wide.len] = 0;
+	win32::globalUnlock(data);
+	if (!win32::setClipboardData(UNICODE_TEXT, data)) win32::globalFree(data);
+}
+
+// ---- Notifications
+
+struct NotifyIcon @private
+{
+	uint size; Window window; uint id; uint flags; uint message; void* icon; Char16[128] tip; uint state; uint state_mask;
+	Char16[256] text; uint version; Char16[64] title; uint info_flags; char[16] guid; void* balloon;
+}
+
+fn void put_text(Char16[] field, String text) @private => @pool()
+{
+	Char16[]? wide = text.to_temp_utf16();
+	if (catch wide) return;
+	sz length = wide.len < field.len ? wide.len : field.len - 1;
+	foreach (i, c : wide[:length]) field[i] = c;
+	field[length] = 0;
+}
+
+fn void notify(Window window, uint message, String title, String text) // An icon in the tray while it is shown
+{
+	NotifyIcon icon = { .size = NotifyIcon::size, .window = window, .id = 1, .flags = 1 | 2 | 4 | 0x10, .message = message,
+	                    .icon = win32::loadIconW(win32::getModuleHandleW(null), (WString)(uptr)1), .info_flags = 4 | 0x80 };
+	put_text(&icon.tip, "Almanac");
+	put_text(&icon.title, title);
+	put_text(&icon.text, text.len > 0 ? text : " ");
+	if (!notify_icon(0, &icon)) notify_icon(1, &icon);
+}
+
+fn void end_notification(Window window)
+{
+	NotifyIcon icon = { .size = NotifyIcon::size, .window = window, .id = 1 };
+	notify_icon(2, &icon);
+}
