@@ -12,7 +12,14 @@ $folder = "$root/build/package/$name"
 Remove-Item "$root/build/package" -Recurse -Force -ErrorAction Ignore
 New-Item -ItemType Directory -Force $folder, "$root/dist" | Out-Null
 Copy-Item $Exe "$folder/almanac.exe"
-Copy-Item "$root/LICENSE", "$root/README.md", "$root/docs/files.md" $folder
+Copy-Item "$root/LICENSE", "$root/README.md" $folder
+# What the README links to, at the same place, so its links work here too
+foreach ($link in [regex]::Matches((Get-Content "$root/README.md" -Raw), '\]\((?!https?:|#)([^)#]+)')) {
+    $path = $link.Groups[1].Value
+    if (-not (Test-Path "$root/$path")) { throw "README.md links to $path, which does not exist." }
+    New-Item -ItemType Directory -Force (Split-Path "$folder/$path") | Out-Null
+    Copy-Item "$root/$path" "$folder/$path"
+}
 
 $zip = "$root/dist/$name.zip"
 Compress-Archive "$folder/*" $zip -Force
@@ -24,7 +31,7 @@ if ($Install) {
     $to = "$env:LOCALAPPDATA\Programs\almanac"
     if (Get-Process almanac -ErrorAction Ignore | Where-Object Path -eq "$to\almanac.exe") { throw 'Almanac is running. Close it first.' }
     New-Item -ItemType Directory -Force $to | Out-Null
-    Copy-Item "$folder/*" $to -Force
+    Copy-Item "$folder/*" $to -Recurse -Force
     $link = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath('Programs'))\Almanac.lnk")
     $link.TargetPath = "$to\almanac.exe"
     $link.Save()
