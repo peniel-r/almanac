@@ -1,0 +1,13 @@
+{"id":"standup","title":"Stand-up","start":"2026-11-02T09:15","end":"2026-11-02T09:30","calendar":"work","repeat":"daily","remind":0}
+{"id":"holiday","title":"Between the years","start":"2026-12-28","end":"2027-01-01","calendar":"home"}
+{"id":"newyear","title":"New Year's Day","start":"2026-01-01","calendar":"home","repeat":"yearly"}
+{"id":"review","title":"Design review","start":"2026-12-28T10:00","end":"2026-12-28T11:30","calendar":"work","place":"Room 4","remind":10}
+{"id":"focus","title":"Focus time","start":"2026-12-28T10:30","end":"2026-12-28T12:00","calendar":"work"}
+{"id":"run","title":"Run by the river","start":"2026-12-01T18:00","end":"2026-12-01T19:00","calendar":"sport","repeat":"weekly","until":"2027-03-30"}
+{"id":"lunch","title":"Lunch with Ana","start":"2026-12-30T12:30","end":"2026-12-30T13:30","calendar":"home","place":"Café Sol","notes":"Bring the book back.\nAsk about the trip in May.","remind":60}
+{"id":"call","title":"Call with Tokyo","start":"2026-12-30T14:00","end":"2026-12-30T14:45","calendar":"work","remind":10}
+{"id":"plan","title":"Plan the quarter","start":"2026-12-30T14:15","end":"2026-12-30T16:00","calendar":"work"}
+{"id":"dentist","title":"Dentist","start":"2026-12-29T15:00","end":"2026-12-29T15:45","calendar":"home","place":"Main Street 12"}
+{"id":"dinner","title":"New Year's Eve","start":"2026-12-31T20:00","end":"2027-01-01T01:30","calendar":"home","place":"Rooftop"}
+{"id":"swim","title":"Swimming","start":"2027-01-02T10:00","end":"2027-01-02T11:15","calendar":"sport"}
+{"id":"rent","title":"Pay the rent","start":"2026-11-01","calendar":"home","repeat":"monthly"}

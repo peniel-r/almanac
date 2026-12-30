@@ -31,6 +31,7 @@ struct Part
 	Spring* scroll;  // What moves it into view
 	bool is_on;
 	bool takes_focus;
+	bool has_tip;    // Its name appears next to it, as it has only an icon
 	char[120] letters;
 	int length;
 }

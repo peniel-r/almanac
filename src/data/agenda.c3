@@ -7,6 +7,7 @@ struct Moment // One occurrence of an event
 	Entry* entry; // Of the store, valid until its next change
 	long start;
 	long end;
+	int number;   // Of the occurrence, among those of its event that were asked for
 	int column;   // From arrange
 	int columns;
 }
@@ -15,8 +16,9 @@ alias Moments = List{Moment};
 
 fn void add_if_inside(Moments* out, Entry* e, long start, long from, long to) @local
 {
+	int number = out.len() > 0 && out.get_ref(out.len() - 1).entry == e ? out.get_ref(out.len() - 1).number + 1 : 0;
 	long end = start + (e.end - e.start);
-	if (start < to && (end > from || (end == start && start >= from))) out.push({ .entry = e, .start = start, .end = end });
+	if (start < to && (end > from || (end == start && start >= from))) out.push({ .entry = e, .start = start, .end = end, .number = number });
 }
 
 // What takes place on these days, the last one included, by start
@@ -59,7 +61,7 @@ fn void occurrences(Moments* out, Store* store, int from_day, int to_day)
 	sort::quicksort(out.array_view(), &by_start);
 }
 
-fn int by_start(Moment a, Moment b) @local
+fn int by_start(Moment a, Moment b)
 {
 	if (a.start != b.start) return a.start < b.start ? -1 : 1;
 	if (a.end != b.end) return a.end > b.end ? -1 : 1; // The longer one to the left

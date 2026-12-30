@@ -33,7 +33,7 @@ struct Caret
 macro call(void* object, int $slot, $Method, ...) @private => (($Method)(*(void***)object)[$slot])(object, ...$vaarg);
 
 alias Release @private = fn uint(void*);
-alias Query @private = fn int(void*, char*, void**);
+alias Query @private = fn int(void*, Win32_GUID*, void**);
 
 fn void release(void** object) @private
 {
@@ -83,16 +83,16 @@ const int BGRA @private = 87;         // DXGI_FORMAT_B8G8R8A8_UNORM
 const int PREMULTIPLIED @private = 1;
 
 extern fn int d3d11_create_device(void* adapter, int driver, void* software, uint flags, void* levels, uint count, uint sdk, void** device, void* level, void* context) @cname("D3D11CreateDevice") @private;
-extern fn int d2d1_create_factory(int type, char* id, void* options, void** factory) @cname("D2D1CreateFactory") @private;
-extern fn int dwrite_create_factory(int type, char* id, void** factory) @cname("DWriteCreateFactory") @private;
-extern fn int dcomposition_create_device(void* dxgi, char* id, void** device) @cname("DCompositionCreateDevice") @private;
+extern fn int d2d1_create_factory(int type, Win32_GUID* id, void* options, void** factory) @cname("D2D1CreateFactory") @private;
+extern fn int dwrite_create_factory(int type, Win32_GUID* id, void** factory) @cname("DWriteCreateFactory") @private;
+extern fn int dcomposition_create_device(void* dxgi, Win32_GUID* id, void** device) @cname("DCompositionCreateDevice") @private;
 
-const char[16] ID_DXGI_DEVICE @private = x"5fec77db 7613 e644 8c32 88fd5f44c84c";
-const char[16] ID_DXGI_FACTORY2 @private = x"1c3ac850 72e0 484c 87b0 3630fa36a6d0";
-const char[16] ID_DXGI_SURFACE @private = x"6cb5fcca c36a 8948 bf47 9e23bbd260ec";
-const char[16] ID_D2D_FACTORY1 @private = x"2d3612bb eeda 9a4b aa1d 14ba401cfa1f";
-const char[16] ID_DWRITE_FACTORY @private = x"5aee59b8 38d8 5b4b a2e8 1adc7d93db48";
-const char[16] ID_DCOMP_DEVICE @private = x"3aa97ec3 aae7 0d45 b16f 9746cb0407f3";
+const Win32_GUID ID_DXGI_DEVICE @private = { 0x54ec77fa, 0x1377, 0x44e6, x"8c3288fd5f44c84c" };
+const Win32_GUID ID_DXGI_FACTORY2 @private = { 0x50c83a1c, 0xe072, 0x4c48, x"87b03630fa36a6d0" };
+const Win32_GUID ID_DXGI_SURFACE @private = { 0xcafcb56c, 0x6ac3, 0x4889, x"bf479e23bbd260ec" };
+const Win32_GUID ID_D2D_FACTORY1 @private = { 0xbb12d362, 0xdaee, 0x4b9a, x"aa1d14ba401cfa1f" };
+const Win32_GUID ID_DWRITE_FACTORY @private = { 0xb859ee5a, 0xd838, 0x4b5b, x"a2e81adc7d93db48" };
+const Win32_GUID ID_DCOMP_DEVICE @private = { 0xc37ea93a, 0xe7aa, 0x450d, x"b16f9746cb0407f3" };
 
 void* d3d @private;
 void* dxgi @private;
@@ -113,10 +113,10 @@ void* ellipsis @private;
 float scale_now @private = 1;
 
 alias GetAdapter @private = fn int(void*, void**);
-alias GetParent @private = fn int(void*, char*, void**);
+alias GetParent @private = fn int(void*, Win32_GUID*, void**);
 alias CreateChain @private = fn int(void*, void*, ChainOptions*, void*, void**);
 alias Present @private = fn int(void*, uint, uint);
-alias GetBuffer @private = fn int(void*, uint, char*, void**);
+alias GetBuffer @private = fn int(void*, uint, Win32_GUID*, void**);
 alias ResizeBuffers @private = fn int(void*, uint, uint, uint, int, uint);
 alias CreateDevice @private = fn int(void*, void*, void**);
 alias CreateContext @private = fn int(void*, int, void**);
