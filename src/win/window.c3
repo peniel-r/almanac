@@ -72,6 +72,11 @@ fn uint dpi(Window window) => get_dpi(window);
 fn void capture(Window window) => set_capture(window);
 fn void release_capture() => release_mouse();
 fn void validate(Window window) => validate_rect(window, null);
+const uint WM_SETCURSOR = 0x20;
+const int INSIDE = 1; // HTCLIENT
+
+fn void show_size_cursor() => win32::setCursor(win32::loadCursorW(null, (WString)(uptr)32645)); // IDC_SIZENS
+
 fn void track_mouse(Window window) => track_event(&&(TrackMouse) { TrackMouse::size, 2, window, 0 });
 fn void make_folder(String path) => @pool() { win32::createDirectoryW(path.to_temp_wstring()!!, null); }
 

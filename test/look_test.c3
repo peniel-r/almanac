@@ -72,3 +72,14 @@ fn void everything_can_be_read()
 		}
 	}
 }
+
+fn void same_palette() // Or every message of Windows about any setting would draw the window again
+{
+	Palette dark = look::palette_create(0xFF3F7E9C, true);
+	Palette again = look::palette_create(0xFF3F7E9C, true);
+	Palette light = look::palette_create(0xFF3F7E9C, false);
+	Palette other = look::palette_create(0xFFFFE600, true);
+	test::eq(dark.is_same(&again), true);
+	test::eq(dark.is_same(&light), false);
+	test::eq(dark.is_same(&other), false);
+}

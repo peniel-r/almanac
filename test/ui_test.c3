@@ -100,3 +100,29 @@ fn void the_uppermost_part_gets_the_click()
 	parts.clear();
 	assert(!parts.next(3, true));
 }
+
+fn void taken_by_a_later_day() // An event past midnight has a part on each of its days
+{
+	long start = dates::moment_of(100, 20 * 60);
+	// Its first part is taken: the upper edge is the start
+	test::eq(form::start_of_dragged(start, 0, dates::moment_of(101, 9 * 60)), dates::moment_of(101, 9 * 60));
+	// The part of the next day begins at midnight, 4 hours after the start. Where it was, nothing changes
+	test::eq(form::start_of_dragged(start, 1, dates::moment_of(101, 0)), start);
+	test::eq(form::start_of_dragged(start, 1, dates::moment_of(101, 60)), start + 60);
+	test::eq(form::start_of_dragged(start, 1, dates::moment_of(100, 23 * 60)), start - 60);
+	test::eq(form::start_of_dragged(start, 1, dates::moment_of(103, 0)), start + 2 * dates::DAY_MINUTES);
+}
+
+fn void neighbor_gets_the_focus() // After something was deleted
+{
+	Parts parts;
+	parts.all.init(mem);
+	defer parts.all.free();
+	parts.add({ .id = 1, .action = TODO, .key = "a" }, "");
+	parts.add({ .id = 9, .action = FINISH, .key = "b" }, "");
+	parts.add({ .id = 2, .action = TODO, .key = "b" }, "");
+	parts.add({ .id = 3, .action = TODO, .key = "c" }, "");
+	test::eq((int)parts.neighbor(1), 2);
+	test::eq((int)parts.neighbor(3), 2);
+	test::eq((int)parts.neighbor(7), 0);
+}

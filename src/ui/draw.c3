@@ -382,6 +382,7 @@ fn Moments moments_of(int first, int last)
 	if (drag.kind == CREATE || (drag.kind == TODO && drag.has_target))
 	{
 		blank.kind = EVENT;
+		blank.calendar = first_calendar(); // As it will have. Not a copy: only for this frame
 		all.push({ .entry = &blank, .start = drag.start, .end = drag.end });
 		is_changed = true;
 	}
@@ -515,7 +516,7 @@ fn void draw_days(int first, int count, Box box)
 				width - 2, math::max((float)(end - start) * HOUR / 60 - 2, 18.0f) };
 			// Its place is kept without the scrolling, which it follows at once
 			ulong id = ui::id_of(EVENT, (long)m.number + (long)(day - dates::day_in(m.start)) * 1000, m.entry.id);
-			draw_event(m, b.moved(0, -top), id, m.number, day, top);
+			draw_event(m, b.moved(0, -top), id, m.number, day, top, m.end <= dates::moment_of(day + 1, 0));
 		}
 	}
 
@@ -543,12 +544,16 @@ fn void draw_scroll_bar(Box box, float scroll, float most) // Only shows where o
 	render::fill({ box.right() - 6, box.y + 2 + (box.height - 4 - size) * scroll / most, 3, size }, look::with_opacity(app.look.palette.muted, 0.6f), 1.5f);
 }
 
-fn void draw_event(Moment* m, Box to, ulong id, long value, int day, float down = 0)
+fn void draw_event(Moment* m, Box to, ulong id, long value, int day, float down = 0, bool can_grow = false)
 {
-	Box box = placed(id, to).moved(0, down);
-	id = add_part({ .id = id, .action = EVENT, .value = value, .key = m.entry.id, .role = ITEM, .box = box, .takes_focus = true }, name_of(m, day));
-	if (is_dragged(m)) // It is under the pointer. This is where it will be
+	bool is_taken = is_dragged(m);
+	Box box = (is_taken ? to : placed(id, to)).moved(0, down);
+	id = add_part({ .id = id, .action = EVENT, .value = value, .key = m.entry.id, .role = ITEM, .box = box, .takes_focus = true, .can_grow = can_grow },
+		name_of(m, day));
+	if (is_taken) // It is under the pointer, see draw_dragged. This is where it will be
 	{
+		Place* place = find_place(id);
+		if (place) place.frame = app.frames;
 		render::outline(box, app.look.palette.is_contrast ? app.look.palette.text : app.look.palette.accent, 6, 2);
 		return;
 	}
@@ -593,12 +598,12 @@ fn void draw_event_box(Moment* m, Box box, ulong id, bool begins = true)
 	if (box.height > 52 && m.entry.place.len > 0) render::text(m.entry.place, { inner.x, inner.y + 33, inner.width, 15 }, s.text, { .size = 12 });
 }
 
-fn long? moment_at(float x, float y) // To a quarter of an hour
+fn long? moment_at(float x, float y, int least = 0, int most = 24 * 60 - 15) // To a quarter of an hour
 {
 	if ((app.view != DAY && app.view != WEEK) || app.grid_days == 0 || x < app.grid.x || x >= app.grid.right()) return NOT_FOUND~;
 	int day = app.grid_first + (int)((x - app.grid.x) * app.grid_days / app.grid.width);
 	int minute = (int)math::round((y - app.grid_top) * 4 / HOUR) * 15;
-	return dates::moment_of(day, math::clamp(minute, 0, 24 * 60 - 15));
+	return dates::moment_of(day, math::clamp(minute, least, most));
 }
 
 fn void draw_dragged() // Above everything else, on a raised surface (V8)
@@ -625,9 +630,8 @@ fn void draw_dragged() // Above everything else, on a raised surface (V8)
 	{
 		if (place.id != app.pressed) continue;
 		float down = app.view == MONTH ? 0 : app.grid_top;
-		place.x.value = box.x;
-		place.y.value = box.y - down;
-		app.is_moving = false;
+		place.x.set(box.x);
+		place.y.set(box.y - down);
 	}
 }
 

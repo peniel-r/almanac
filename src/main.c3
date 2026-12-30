@@ -247,6 +247,10 @@ fn Win32_LRESULT on_message(win::Window window, Win32_UINT message, Win32_WPARAM
 			}
 			if (app::on_mouse_move(x, y)) app::app.is_dirty = true;
 			return 0;
+		case win::WM_SETCURSOR:
+			if ((l & 0xFFFF) != win::INSIDE || !app::is_at_edge()) return win32::defWindowProcW(window, message, w, l);
+			win::show_size_cursor();
+			return 1;
 		case win32::WM_MOUSELEAVE:
 			m.is_tracking = false;
 			app::on_mouse_leave();
@@ -305,7 +309,7 @@ fn Win32_LRESULT on_message(win::Window window, Win32_UINT message, Win32_WPARAM
 		case win::WM_SETTINGCHANGE:
 		case win32::WM_DWMCOLORIZATIONCOLORCHANGED:
 		case win::WM_THEMECHANGED:
-			app::on_look_changed();
+			if (!app::on_look_changed() && message != win::WM_THEMECHANGED) return 0;
 			win::set_backdrop(window, &app::app.look);
 			resize();
 			return 0;

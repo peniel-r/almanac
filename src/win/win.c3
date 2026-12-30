@@ -76,6 +76,12 @@ struct Look
 	float text_scale;
 }
 
+fn bool Look.is_same(&self, Look* other)
+{
+	return self.is_animated == other.is_animated && self.is_translucent == other.is_translucent && self.text_scale == other.text_scale
+		&& self.palette.is_same(&other.palette);
+}
+
 fn uint read_number(String key, String name, uint otherwise) @private => @pool()
 {
 	const Win32_HKEY CURRENT_USER = (Win32_HKEY)(uptr)0x80000001;

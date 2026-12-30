@@ -173,3 +173,11 @@ fn String span_text(long start, long end, bool all_day)
 	return first == last || end - start < dates::DAY_MINUTES ? string::tformat("%s – %s", from, time_text(dates::minute_in(end)))
 		: string::tformat("%s %s – %s %s", short_day(first), from, short_day(last), time_text(dates::minute_in(end)));
 }
+
+// When an event starts whose part of a later day is dragged. `days` is how far that part is from the start, and `at` where its
+// upper edge is now
+fn long start_of_dragged(long start, int days, long at)
+{
+	if (days <= 0) return at;
+	return at - (dates::moment_of(dates::day_in(start) + days, 0) - start);
+}

@@ -31,12 +31,15 @@ struct Part
 	Spring* scroll;  // What moves it into view
 	bool is_on;
 	bool takes_focus;
+	bool can_grow;   // Its lower edge can be dragged
 	bool has_tip;    // Its name appears next to it, as it has only an icon
 	char[120] letters;
 	int length;
 }
 
 fn String Part.name(&self) => (String)self.letters[:self.length];
+
+fn bool Part.is_at_edge(&self, float y) => self.can_grow && y > self.box.bottom() - 7;
 
 fn ulong id_of(Action action, long value = 0, String key = "")
 {
@@ -92,6 +95,26 @@ fn Part* Parts.find(&self, ulong id)
 	if (id == 0) return null;
 	foreach (&part : self.all) if (part.id == id) return part;
 	return null;
+}
+
+fn ulong Parts.neighbor(&self, ulong id) // Of the same kind: the one below, or else above. 0: none
+{
+	Part* part = self.find(id);
+	if (!part) return 0;
+	ulong above;
+	bool is_past;
+	foreach (&other : self.all)
+	{
+		if (other.id == id)
+		{
+			is_past = true;
+			continue;
+		}
+		if (other.action != part.action || other.key == part.key) continue;
+		if (is_past) return other.id;
+		above = other.id;
+	}
+	return above;
 }
 
 fn Part* Parts.next(&self, ulong id, bool forward) // The one to get the focus. Goes around at the end

@@ -83,6 +83,14 @@ struct Palette
 	uint ink;         // Black or white, for the plates of glaze
 }
 
+fn bool Palette.is_same(&self, Palette* other)
+{
+	if (self.is_dark != other.is_dark || self.is_contrast != other.is_contrast) return false;
+	uint[*] mine = { self.pastel, self.well, self.field, self.frost, self.text, self.muted, self.hairline, self.accent, self.on_accent, self.negative, self.ink };
+	uint[*] its = { other.pastel, other.well, other.field, other.frost, other.text, other.muted, other.hairline, other.accent, other.on_accent, other.negative, other.ink };
+	return mine == its;
+}
+
 const uint DARK_INK @local = 0xFF14171C;
 
 fn uint readable_on(uint color)

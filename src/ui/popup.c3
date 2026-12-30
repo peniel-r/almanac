@@ -297,13 +297,14 @@ fn void answer(sz chosen)
 	Entry* e = app.is_open ? app.store.find(app.question.of, app.question.id) : null;
 	if (!e) return;
 	if (e.kind == TODO) add_ghost_removed(e);
+	ulong neighbor = app.parts.neighbor(app.popup.origin);
 	if (catch app.store.remove(app.question.of, app.question.id))
 	{
 		report("Not saved: the file cannot be written");
 		return;
 	}
 	close_popup();
-	app.focus = 0;
+	app.focus = neighbor; // So the keyboard goes on from there (W3)
 }
 
 fn void add_ghost_removed(Entry* e)

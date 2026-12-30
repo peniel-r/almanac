@@ -124,6 +124,7 @@ struct Drag
 	DragKind then;    // What it becomes once the mouse has moved
 	String id;        // Of the entry. Owned
 	int number;       // Which of its occurrences
+	int days;         // How many days after its start the part is that was taken
 	Box box;          // Where it was
 	float from_x;
 	float from_y;
@@ -207,10 +208,13 @@ fn void on_files_changed() // By git, an editor, or by ourselves
 	}
 }
 
-fn void on_look_changed()
+fn bool on_look_changed() // Whether it has really changed. Some programs announce other settings whenever a window gets the focus
 {
-	app.look = win::look_now();
+	Look look = win::look_now();
+	if (look.is_same(&app.look)) return false;
+	app.look = look;
 	app.is_dirty = true;
+	return true;
 }
 
 fn void on_minute()
@@ -398,8 +402,7 @@ fn void begin_drag(Part* part, float x, float y)
 	switch (part.action)
 	{
 		case EVENT:
-			drag.then = MOVE;
-			if (app.view != AGENDA && part.value >= 0 && y > part.box.bottom() - 7 && part.box.height > 16) drag.then = RESIZE;
+			drag.then = part.is_at_edge(y) ? DragKind.RESIZE : DragKind.MOVE;
 			if (app.view == AGENDA || part.value >= WHOLE_DAY) return; // Whole days and lists stay where they are
 			drag.number = (int)part.value;
 		case TODO: drag.then = TODO;
@@ -419,7 +422,18 @@ fn void begin_drag(Part* part, float x, float y)
 			drag.old_start = drag.start = m.start;
 			drag.old_end = drag.end = m.end;
 		}
+		int? day = app.view == MONTH ? cell_at(x, y) : day_at(x);
+		if (try day) drag.days = math::max(0, day - dates::day_in(drag.old_start));
 	}
+}
+
+fn int? day_at(float x) => dates::day_in(moment_at(x, app.grid_top)!);
+
+fn bool is_at_edge() // The pointer shows that the end can be moved
+{
+	if (app.drag.kind != NONE) return app.drag.kind == RESIZE || (app.drag.kind == WAITING && app.drag.then == RESIZE);
+	Part* part = app.parts.at(app.mouse_x, app.mouse_y);
+	return part && part.is_at_edge(app.mouse_y);
 }
 
 fn void move_drag(float x, float y)
@@ -436,28 +450,32 @@ fn void move_drag(float x, float y)
 	switch (drag.kind)
 	{
 		case MOVE:
+			// Next to the view it would go back to where it was
+			drag.start = drag.old_start;
+			drag.end = drag.old_end;
 			if (app.view == MONTH)
 			{
 				int? day = cell_at(x, y);
 				if (try day)
 				{
-					drag.start = dates::moment_of(day, dates::minute_in(drag.old_start));
+					drag.start = dates::moment_of(day - drag.days, dates::minute_in(drag.old_start));
 					drag.end = drag.start + (drag.old_end - drag.old_start);
 				}
 				break;
 			}
 			// The upper edge decides, not the pointer
-			long? at = moment_at(x, y - (drag.from_y - drag.box.y));
+			if (!app.grid.has(x, y)) break;
+			long? at = moment_at(x, y - (drag.from_y - drag.box.y), drag.days > 0 ? -24 * 60 : 0);
 			if (try at)
 			{
-				drag.start = at;
-				drag.end = at + (drag.old_end - drag.old_start);
+				drag.start = form::start_of_dragged(drag.old_start, drag.days, at);
+				drag.end = drag.start + (drag.old_end - drag.old_start);
 			}
 		case RESIZE:
-			long? at = moment_at(drag.from_x, y);
+			long? at = moment_at(drag.from_x, y, 0, 24 * 60);
 			if (try at) drag.end = at > drag.old_start + 15 ? at : drag.old_start + 15;
 		case CREATE:
-			long? at = moment_at(drag.from_x, y);
+			long? at = moment_at(drag.from_x, y, 0, 24 * 60);
 			if (try at)
 			{
 				drag.start = at < drag.old_start ? at : drag.old_start;
