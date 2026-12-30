@@ -1,0 +1,32 @@
+<#
+.SYNOPSIS
+    Writes dist/almanac-<version>-windows-x64.zip and its SHA-256. With -Install, also copies the program to the
+    programs of this user. Publishes nothing.
+#>
+param([Parameter(Mandatory)] [string] $Exe, [switch] $Install)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot
+$version = (Get-Content "$root/project.json" -Raw | ConvertFrom-Json).version
+$name = "almanac-$version-windows-x64"
+$folder = "$root/build/package/$name"
+Remove-Item "$root/build/package" -Recurse -Force -ErrorAction Ignore
+New-Item -ItemType Directory -Force $folder, "$root/dist" | Out-Null
+Copy-Item $Exe "$folder/almanac.exe"
+Copy-Item "$root/LICENSE", "$root/README.md", "$root/docs/files.md" $folder
+
+$zip = "$root/dist/$name.zip"
+Compress-Archive "$folder/*" $zip -Force
+$hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+Set-Content "$zip.sha256" "$hash  $name.zip"
+Write-Host "dist/$name.zip, $([Math]::Round((Get-Item $zip).Length / 1KB)) KB`nSHA-256 $hash"
+
+if ($Install) {
+    $to = "$env:LOCALAPPDATA\Programs\almanac"
+    if (Get-Process almanac -ErrorAction Ignore | Where-Object Path -eq "$to\almanac.exe") { throw 'Almanac is running. Close it first.' }
+    New-Item -ItemType Directory -Force $to | Out-Null
+    Copy-Item "$folder/*" $to -Force
+    $link = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath('Programs'))\Almanac.lnk")
+    $link.TargetPath = "$to\almanac.exe"
+    $link.Save()
+    Write-Host "Installed in $to. It is in the Start menu as Almanac."
+}

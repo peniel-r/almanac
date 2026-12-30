@@ -80,7 +80,7 @@ Chosen: the first. A test on 2026-12-30 built, tested and linked with `c3c` alon
 ## Build and release
 
 - `project.json` describes the build, `build.ps1` is the one command for people: `build`, `test`, `asan`, `bench`, `check`, `release`, `install`, `publish`. No Zig, Ninja or `mate.c`.
-- `check` runs the tests, the sanitizer and the budgets at the same time, in folders of their own.
+- `check` runs the tests and the sanitizer at the same time, in folders of their own, and then measures the budgets with the PC to itself.
 - The version is only in `project.json`.
 - `release` makes the zip and its SHA-256 in `dist` and changes nothing else.
 - `publish` needs a clean commit that passed `check`, shows what it will do, and asks a person to type the version. It cannot run without a person at the keyboard. No GitHub Actions.
@@ -91,7 +91,7 @@ Chosen: the first. A test on 2026-12-30 built, tested and linked with `c3c` alon
 | | Limit |
 | --- | --- |
 | Private memory | 30 MB |
-| Idle | 0.2% of a core, and no timer except for the next reminder |
+| Idle | 0.2% of a core, and it wakes up only for the next reminder and, while the window can be seen, once a minute for the line of the current time |
 | Start to the first frame | 300 ms |
 | A frame of the week, 1200 × 800 | 12 ms |
 | Reading 10,000 entries | 200 ms |

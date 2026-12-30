@@ -1,0 +1,8 @@
+{
+  "private_mb": 30,
+  "idle_percent_of_a_core": 0.2,
+  "start_ms": 300,
+  "frame_ms": 12,
+  "read_10000_ms": 200,
+  "program_mb": 1.5
+}

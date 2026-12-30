@@ -10,7 +10,7 @@
   "wincrt": "static",
   "linked-libraries": ["user32", "gdi32", "shell32", "ole32", "oleaut32", "advapi32", "dwmapi", "d3d11", "dxgi", "d2d1", "dwrite", "dcomp", "imm32", "bcrypt"],
   "targets": {
-    "debug": { "type": "executable", "name": "almanac-debug", "build-dir": "build/obj-debug", "opt": "O0" },
+    "debug": { "type": "executable", "name": "almanac-debug", "build-dir": "build/obj-debug", "opt": "O0", "win-subsystem": "windows" },
     "release": { "type": "executable", "name": "almanac", "build-dir": "build/obj-release", "opt": "Os", "safe": true, "panic-msg": true, "win-subsystem": "windows" },
     "tests": { "type": "test", "output": "build/tests", "build-dir": "build/obj-tests", "opt": "O0" },
     "asan": { "type": "test", "output": "build/asan", "build-dir": "build/obj-asan", "opt": "O1", "sanitize": "address", "wincrt": "dynamic" }

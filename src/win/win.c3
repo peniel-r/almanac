@@ -52,6 +52,18 @@ fn double seconds() // Since some time, exact
 	return (double)count / (double)frequency;
 }
 
+extern fn Win32_BOOL process_times(void* process, ulong* created, ulong* ended, ulong* kernel, ulong* user) @cname("GetProcessTimes") @private;
+extern fn void precise_time(ulong* time) @cname("GetSystemTimePreciseAsFileTime") @private;
+
+fn double seconds_since_start() // Of the program
+{
+	ulong[4] times;
+	ulong now;
+	process_times((void*)(uptr)-1, &times[0], &times[1], &times[2], &times[3]);
+	precise_time(&now);
+	return (double)(now - times[0]) / 1e7;
+}
+
 fn void wait_for_screen() => dwm_flush();
 
 // ---- How the user has set up Windows
@@ -257,14 +269,14 @@ fn void put_text(Char16[] field, String text) @private => @pool()
 	field[length] = 0;
 }
 
-fn void notify(Window window, uint message, String title, String text) // An icon in the tray while it is shown
+fn bool notify(Window window, uint message, String title, String text) // An icon in the tray while it is shown
 {
 	NotifyIcon icon = { .size = NotifyIcon::size, .window = window, .id = 1, .flags = 1 | 2 | 4 | 0x10, .message = message,
 	                    .icon = win32::loadIconW(win32::getModuleHandleW(null), (WString)(uptr)1), .info_flags = 4 | 0x80 };
 	put_text(&icon.tip, "Almanac");
 	put_text(&icon.title, title);
 	put_text(&icon.text, text.len > 0 ? text : " ");
-	if (!notify_icon(0, &icon)) notify_icon(1, &icon);
+	return notify_icon(0, &icon) != 0 || notify_icon(1, &icon) != 0;
 }
 
 fn void end_notification(Window window)

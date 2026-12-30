@@ -24,11 +24,12 @@ struct Main
 	String settings_path;
 	String folder_argument;
 	int bench;
+	double started;    // After so many seconds the window had its first picture
 }
 
 Main main_window;
 
-fn int main(String[] arguments)
+fn int main(String[] arguments) @winmain
 {
 	Main* m = &main_window;
 	bool is_shown = true;
@@ -94,6 +95,7 @@ fn bool open_window(bool is_shown)
 	m.is_drawn = true;
 	draw(); // Before it is shown, so it is never empty
 	win::show(m.window, is_shown, app::settings_of().is_maximized);
+	m.started = win::seconds_since_start();
 	return true;
 }
 
@@ -221,7 +223,7 @@ fn void remind()
 				if (titles.len() > 0) titles.append_string("\n");
 				titles.appendf("%s, %s", one.entry.title, form::span_text(one.start, one.end, one.entry.all_day));
 			}
-			win::notify(m.window, TRAY_MESSAGE, "Almanac", titles.str_view());
+			if (!win::notify(m.window, TRAY_MESSAGE, "Almanac", titles.str_view())) app::report("A reminder was not shown");
 		};
 	}
 	m.reminded = now;
@@ -375,7 +377,7 @@ fn int bench()
 	}
 	double begin = win::seconds();
 	(void)app::app.store.reload();
-	io::printfn(`{"frame_ms":%.2f,"worst_frame_ms":%.2f,"read_ms":%.1f,"entries":%d}`, total * 1000 / m.bench, worst * 1000,
+	io::printfn(`{"start_ms":%.1f,"frame_ms":%.2f,"worst_frame_ms":%.2f,"read_ms":%.1f,"entries":%d}`, m.started * 1000, total * 1000 / m.bench, worst * 1000,
 		(win::seconds() - begin) * 1000, app::app.store.entries[0].len());
 	return 0;
 }
