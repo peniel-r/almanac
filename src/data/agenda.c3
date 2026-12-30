@@ -21,14 +21,25 @@ fn void add_if_inside(Moments* out, Entry* e, long start, long from, long to) @l
 	if (start < to && (end > from || (end == start && start >= from))) out.push({ .entry = e, .start = start, .end = end, .number = number });
 }
 
+fn bool has_exception(Store* store, String parent_id, int day) @local
+{
+	foreach (&other : store.entries[Kind.EVENT.ordinal]) if (other.on == day && other.of == parent_id) return true;
+	foreach (&other : store.deleted[Kind.EVENT.ordinal]) if (other.on == day && other.of == parent_id) return true;
+	return false;
+}
+
 // What takes place on these days, the last one included, by start
 fn void occurrences(Moments* out, Store* store, int from_day, int to_day)
 {
 	long from = dates::moment_of(from_day, 0);
 	long to = dates::moment_of(to_day + 1, 0);
+	bool any_exceptions;
+	foreach (&e : store.entries[Kind.EVENT.ordinal]) if (e.of.len > 0) { any_exceptions = true; break; }
+	if (!any_exceptions) foreach (&e : store.deleted[Kind.EVENT.ordinal]) if (e.of.len > 0) { any_exceptions = true; break; }
 	foreach (&e : store.entries[Kind.EVENT.ordinal])
 	{
 		if (e.start >= to) continue;
+		if (e.of.len > 0 && !store.find(EVENT, e.of)) continue; // Parent series was deleted
 		if (e.repeat.len == 0)
 		{
 			add_if_inside(out, e, e.start, from, to);
@@ -50,13 +61,18 @@ fn void occurrences(Moments* out, Store* store, int from_day, int to_day)
 				int day = dates::add_months(first, i * months);
 				if (day > last) break;
 				if (dates::date_of(day).day != begin.day) continue; // A month without a 31st, a year without February 29
+				if (any_exceptions && has_exception(store, e.id, day)) continue;
 				add_if_inside(out, e, dates::moment_of(day, minute), from, to);
 			}
 			continue;
 		}
 		int step = e.repeat == "weekly" ? 7 : 1;
 		int day = earliest > first ? first + (earliest - first) / step * step : first;
-		for (; day <= last; day += step) add_if_inside(out, e, dates::moment_of(day, minute), from, to);
+		for (; day <= last; day += step)
+		{
+			if (any_exceptions && has_exception(store, e.id, day)) continue;
+			add_if_inside(out, e, dates::moment_of(day, minute), from, to);
+		}
 	}
 	sort::quicksort(out.array_view(), &by_start);
 }

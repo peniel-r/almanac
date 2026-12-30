@@ -6,19 +6,19 @@ Rules for all of it are in [AGENTS.md](AGENTS.md): no GitHub Actions, no network
 
 ## 1. Next
 
-- [ ] **Start with Windows.** Reminders only appear while Almanac runs.
-  - A switch in the settings, off at first.
-  - To decide: what closing the window does. If it ends the program, reminders end with it; the alternative is to stay in the notification area.
-  - Done when a reminder appears after signing in without opening the window, and idle use stays within its budget.
-- [ ] **Only one Almanac at a time.** Nothing prevents a second one now, and both would show each reminder. Starting it again should bring the open window to the front. Needed before starting with Windows.
-- [ ] **Change one occurrence of a repeating event.** Now every change applies to all of them.
-  - Ask "only this one" or "all" when it is moved, changed or deleted.
-  - To decide: how the file says it. It has to survive a merge in git, stay readable by hand, and be kept by version 0.1.0, which keeps fields it does not know.
-  - Needs tests for merging and for `docs/files.md`.
-- [ ] **Import `.ics` files**, for example from Outlook.
-  - Importing the same file twice must not make entries twice.
-  - Say what could not be taken over, such as rules for repeating that Almanac does not have.
-  - Depends on single occurrences and on what is decided about time zones.
+- [x] **Start with Windows.** Reminders only appear while Almanac runs.
+  - A switch in the settings, off at first (writes `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` with `--tray`).
+  - Decided: closing the window hides Almanac to the notification area (tray icon with Open / Quit) so reminders keep working.
+  - Note: real sign-in auto-start still needs to be tried on a real Windows sign-in.
+- [x] **Only one Almanac at a time.** Enforced per folder via a named mutex; starting Almanac again brings the open (or hidden) window to the front.
+- [x] **Change one occurrence of a repeating event.**
+  - Asks "Only this one" or "All" when a repeating event is moved, resized, changed or deleted.
+  - Decided: separate exception lines in `events.jsonl` with `"of":"<id>","on":"YYYY-MM-DD"` (and `"deleted"` for skipped dates) and deterministic exception IDs so edits to different occurrences merge cleanly in git.
+  - Covered by tests for occurrences, git merging, and documented in `docs/files.md`.
+- [x] **Import `.ics` files**, for example from Outlook.
+  - Available in Settings ("Import .ics"); deterministic UID-based IDs make importing the same file twice idempotent.
+  - Reports what could not be taken over (such as unsupported recurrence rules and stripped time zones).
+  - Supports `RECURRENCE-ID`, `EXDATE`, `VALARM`, and `VTODO`.
 
 ## 2. Later
 

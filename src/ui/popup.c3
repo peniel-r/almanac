@@ -34,10 +34,12 @@ struct Popup
 	Entry entry;    // A copy that is being changed
 	bool is_new;
 	ulong origin;   // The part that opened it
+	int on;         // Original day of the clicked occurrence, if repeating
+	long occurrence_start;
 	String problem; // A constant
 }
 
-enum QuestionKind { REMOVE, CONFLICT }
+enum QuestionKind { REMOVE, CONFLICT, SCOPE }
 
 struct Question
 {
@@ -47,6 +49,10 @@ struct Question
 	ulong back;     // What had the focus
 	Kind of;
 	String id;      // Owned
+	int on;         // Original day of the repeating occurrence
+	long old_start; // Original start of the repeating occurrence
+	Entry pending;  // Owned pending change for SCOPE
+	bool closes_popup;
 }
 
 struct Tip
@@ -161,7 +167,25 @@ fn void load_popup(String key) // An empty key for a new one
 	form::fill(&app.fields, &popup.entry);
 }
 
-fn void open_popup(PopupKind kind, ulong origin, String key)
+fn bool find_occurrence(String key, long part_value, long* start, long* end)
+{
+	if (!app.is_open || key.len == 0 || part_value < 0) return false;
+	int number = (int)(part_value >= WHOLE_DAY ? part_value - WHOLE_DAY : part_value);
+	Moments moments = moments_of(first_shown(), last_shown());
+	defer moments.free();
+	foreach (&m : moments)
+	{
+		if (m.entry.id == key && m.number == number)
+		{
+			*start = m.start;
+			*end = m.end;
+			return true;
+		}
+	}
+	return false;
+}
+
+fn void open_popup(PopupKind kind, ulong origin, String key, long part_value = -1)
 {
 	Popup* popup = &app.popup;
 	if (popup.surface.is_open && popup.origin == origin)
@@ -171,7 +195,22 @@ fn void open_popup(PopupKind kind, ulong origin, String key)
 	}
 	bool turns = popup.origin == origin && popup.surface.is_visible(); // Clicked again while it was closing (V3)
 	popup.kind = kind;
+	popup.on = data::NO_DAY;
+	popup.occurrence_start = 0;
 	load_popup(key);
+	if (kind == EVENT && !popup.is_new && popup.entry.repeat.len > 0)
+	{
+		long occ_start;
+		long occ_end;
+		if (find_occurrence(key, part_value, &occ_start, &occ_end))
+		{
+			popup.on = dates::day_in(occ_start);
+			popup.occurrence_start = occ_start;
+			popup.entry.start = occ_start;
+			popup.entry.end = occ_end;
+			form::fill(&app.fields, &popup.entry);
+		}
+	}
 	popup.origin = origin;
 	if (!turns)
 	{
@@ -185,6 +224,8 @@ fn void open_popup(PopupKind kind, ulong origin, String key)
 	popup.surface.open();
 	if (kind == SETTINGS)
 	{
+		app.start_with_windows = win::starts_with_windows();
+		data::set_text(&app.import_note, "");
 		app.focus = ui::id_of(OPEN_FOLDER);
 	}
 	else
@@ -238,6 +279,22 @@ fn bool save_popup() // Whether it is closed now
 		return false;
 	}
 	Entry* old = app.is_open ? app.store.find(popup.entry.kind, popup.entry.id) : null;
+	if (old && popup.entry.kind == EVENT && old.repeat.len > 0 && popup.on != data::NO_DAY)
+	{
+		Entry as_all = popup.entry.copy();
+		long delta = popup.entry.start - popup.occurrence_start;
+		as_all.start = old.start + delta;
+		as_all.end = as_all.start + (popup.entry.end - popup.entry.start);
+		bool is_same = old.has_same_content(&as_all);
+		as_all.free();
+		if (is_same)
+		{
+			close_popup();
+			return true;
+		}
+		ask_scope(ui::id_of(SAVE), popup.entry.copy(), popup.on, popup.occurrence_start, true);
+		return false;
+	}
 	bool is_same = old && old.has_same_content(&popup.entry);
 	if (!is_same && !put(popup.entry.copy()))
 	{
@@ -262,10 +319,14 @@ fn void ask(QuestionKind kind, ulong origin)
 {
 	Question* question = &app.question;
 	if (question.surface.is_open || (kind == CONFLICT && app.store.conflicts.len() == 0)) return;
+	question.pending.free();
 	question.kind = kind;
 	question.back = app.focus;
 	question.origin = origin;
 	question.of = app.popup.entry.kind;
+	question.on = kind == REMOVE ? app.popup.on : data::NO_DAY;
+	question.old_start = 0;
+	question.closes_popup = false;
 	data::set_text(&question.id, app.popup.entry.id);
 	question.surface = {};
 	question.surface.x.set(0);
@@ -277,8 +338,37 @@ fn void ask(QuestionKind kind, ulong origin)
 	app.focus = ui::id_of(kind == REMOVE ? Action.NO : Action.KEEP, 0);
 }
 
+fn void ask_scope(ulong origin, Entry pending, int on, long old_start, bool closes_popup)
+{
+	Question* question = &app.question;
+	if (question.surface.is_open)
+	{
+		pending.free();
+		return;
+	}
+	question.pending.free();
+	question.kind = SCOPE;
+	question.back = app.focus;
+	question.origin = origin;
+	question.of = EVENT;
+	data::set_text(&question.id, pending.id);
+	question.on = on;
+	question.old_start = old_start;
+	question.pending = pending;
+	question.closes_popup = closes_popup;
+	question.surface = {};
+	question.surface.x.set(0);
+	question.surface.y.set(0);
+	Part* part = app.parts.find(origin);
+	question.surface.has_origin = part != null;
+	if (part) question.surface.origin = part.visible;
+	question.surface.open();
+	app.focus = ui::id_of(Action.YES, 1);
+}
+
 fn void close_question()
 {
+	app.question.pending.free();
 	app.question.surface.close();
 	app.focus = app.question.back;
 	app.is_dirty = true;
@@ -293,12 +383,64 @@ fn void answer(sz chosen)
 		if (app.store.conflicts.len() == 0) close_question();
 		return;
 	}
+	if (app.question.kind == SCOPE)
+	{
+		Entry pending = app.question.pending;
+		app.question.pending = {};
+		int on = app.question.on;
+		long old_start = app.question.old_start;
+		bool closes = app.question.closes_popup;
+		String parent_id = app.question.id.tcopy();
+		close_question();
+		bool ok = true;
+		if (chosen == 1)
+		{
+			if (catch app.store.put_occurrence(pending, parent_id, on))
+			{
+				report("Not saved: the file cannot be written");
+				(void)app.store.reload();
+				ok = false;
+			}
+			else
+			{
+				report("");
+			}
+		}
+		else
+		{
+			Entry* old = app.is_open ? app.store.find(EVENT, parent_id) : null;
+			if (old)
+			{
+				long delta = pending.start - old_start;
+				long duration = pending.end - pending.start;
+				pending.start = old.start + delta;
+				pending.end = pending.start + duration;
+				ok = put(pending);
+			}
+			else
+			{
+				pending.free();
+			}
+		}
+		app.is_dirty = true;
+		if (ok && closes) close_popup();
+		return;
+	}
+	int on = app.question.on;
 	close_question();
 	Entry* e = app.is_open ? app.store.find(app.question.of, app.question.id) : null;
 	if (!e) return;
 	if (e.kind == TODO) add_ghost_removed(e);
 	ulong neighbor = app.parts.neighbor(app.popup.origin);
-	if (catch app.store.remove(app.question.of, app.question.id))
+	if (chosen == 1 && e.kind == EVENT && e.repeat.len > 0 && on != data::NO_DAY)
+	{
+		if (catch app.store.skip_occurrence(e.id, on))
+		{
+			report("Not saved: the file cannot be written");
+			return;
+		}
+	}
+	else if (catch app.store.remove(app.question.of, app.question.id))
 	{
 		report("Not saved: the file cannot be written");
 		return;
@@ -459,7 +601,15 @@ fn float draw_settings(float width)
 	y += height + 8;
 	button(OPEN_FOLDER, { 6, y, 128, FIELD_HEIGHT }, "Open the folder", BUTTON);
 	button(CHOOSE_FOLDER, { 142, y, 128, FIELD_HEIGHT }, "Choose another", BUTTON);
-	y += FIELD_HEIGHT + 12;
+	y += FIELD_HEIGHT + 8;
+	button(IMPORT_ICS, { 6, y, 128, FIELD_HEIGHT }, "Import .ics", BUTTON);
+	y += FIELD_HEIGHT + 6;
+	if (app.import_note.len > 0) y += wrapped(app.import_note, { 14, y, width - 28, 80 }, p.text) + 6;
+	y += 6;
+	y = heading("Reminders", y);
+	draw_check(START_WITH_WINDOWS, "", { 6, y, width - 12, FIELD_HEIGHT }, "Start with Windows", app.start_with_windows, p.accent);
+	y += FIELD_HEIGHT + 4;
+	y += wrapped("Closing the window keeps Almanac in the notification area so reminders still appear.", { 14, y, width - 28, 60 }, p.muted) + 12;
 	y = heading("Sync", y);
 	String text = string::tformat("Everything is plain text, one line for each entry, so git can carry it to other PCs and to a phone. Changes on this PC are counted for “%s”.", app.settings.pc);
 	y += wrapped(text, { 14, y, width - 28, 90 }, p.muted) + 12;
@@ -473,7 +623,7 @@ fn void draw_question()
 	if (!question.surface.is_visible()) return;
 	Part* part = app.parts.find(question.origin);
 	if (part && part.visible.width > 0) question.surface.origin = part.visible;
-	float width = question.kind == REMOVE ? 320 : 420;
+	float width = question.kind == CONFLICT ? 420 : 340;
 	tick(&question.surface.height, 1);
 	if (question.surface.is_open)
 	{
@@ -484,7 +634,7 @@ fn void draw_question()
 	bool was_picture = app.is_picture;
 	app.is_picture = !question.surface.is_open;
 	question.surface.begin(8);
-	float y = question.kind == REMOVE ? draw_remove(width) : draw_conflict(width);
+	float y = question.kind == REMOVE ? draw_remove(width) : question.kind == SCOPE ? draw_scope(width) : draw_conflict(width);
 	if (y > 0) fit(&question.surface.height, y);
 	question.surface.end();
 	app.is_picture = was_picture;
@@ -497,11 +647,34 @@ fn float draw_remove(float width)
 	if (!e) return 0;
 	float y = 14;
 	y += wrapped(string::tformat("Delete “%s”?", e.title), { 14, y, width - 28, 60 }, p.text, { .size = 14, .is_strong = true }) + 6;
-	String detail = e.kind == CALENDAR ? "Its events stay, without a calendar." : e.kind == EVENT && e.repeat.len > 0
+	bool is_repeating = e.kind == EVENT && e.repeat.len > 0 && app.question.on != data::NO_DAY;
+	String detail = e.kind == CALENDAR ? "Its events stay, without a calendar." : is_repeating
+		? "This event repeats." : e.kind == EVENT && e.repeat.len > 0
 		? "All its repetitions go, too." : "If the folder is in git, its history still has it.";
 	y += wrapped(detail, { 14, y, width - 28, 60 }, p.muted) + 14;
-	button(YES, { width - 6 - 76 - 8 - 76, y, 76, FIELD_HEIGHT }, "Delete", BUTTON);
-	button(NO, { width - 6 - 76, y, 76, FIELD_HEIGHT }, "Keep", MAIN);
+	if (is_repeating)
+	{
+		button(YES, { width - 6 - 76 - 8 - 64 - 8 - 116, y, 116, FIELD_HEIGHT }, "Only this one", BUTTON, 1);
+		button(YES, { width - 6 - 76 - 8 - 64, y, 64, FIELD_HEIGHT }, "All", BUTTON, 0);
+		button(NO, { width - 6 - 76, y, 76, FIELD_HEIGHT }, "Keep", MAIN);
+	}
+	else
+	{
+		button(YES, { width - 6 - 76 - 8 - 76, y, 76, FIELD_HEIGHT }, "Delete", BUTTON);
+		button(NO, { width - 6 - 76, y, 76, FIELD_HEIGHT }, "Keep", MAIN);
+	}
+	return y + FIELD_HEIGHT + 6;
+}
+
+fn float draw_scope(float width)
+{
+	Palette* p = &app.look.palette;
+	float y = 14;
+	y += wrapped(string::tformat("Change “%s”?", app.question.pending.title), { 14, y, width - 28, 60 }, p.text, { .size = 14, .is_strong = true }) + 6;
+	y += wrapped("This event repeats.", { 14, y, width - 28, 60 }, p.muted) + 14;
+	button(YES, { width - 6 - 76 - 8 - 64 - 8 - 116, y, 116, FIELD_HEIGHT }, "Only this one", MAIN, 1);
+	button(YES, { width - 6 - 76 - 8 - 64, y, 64, FIELD_HEIGHT }, "All", BUTTON, 0);
+	button(NO, { width - 6 - 76, y, 76, FIELD_HEIGHT }, "Cancel", BUTTON);
 	return y + FIELD_HEIGHT + 6;
 }
 

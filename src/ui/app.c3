@@ -2,7 +2,7 @@
 // on_... get what the user does. Nothing here waits.
 module almanac::app;
 import almanac::data, almanac::dates, almanac::edit, almanac::form, almanac::look, almanac::render, almanac::settings;
-import almanac::ui, almanac::win, std::collections::list, std::math;
+import almanac::ui, almanac::win, std::collections::list, std::io, std::math;
 
 enum View : (String title, String name)
 {
@@ -19,6 +19,8 @@ struct App
 	Settings settings;
 	win::Look look;
 	bool is_open;        // The store could be read
+	bool start_with_windows;
+	String import_note;  // Result of the last .ics import. Owned
 	String trouble;      // What went wrong with the files. Owned
 	float width;
 	float height;
@@ -179,7 +181,9 @@ fn void stop()
 	app.places.free();
 	app.parts.all.free();
 	app.popup.entry.free();
+	app.question.pending.free();
 	data::set_text(&app.question.id, "");
+	data::set_text(&app.import_note, "");
 	data::set_text(&app.trouble, "");
 	data::set_text(&tip.text, "");
 	Settings settings = app.settings;
@@ -318,7 +322,7 @@ fn void act(Part* part, bool by_mouse)
 		case CONFLICTS: ask(CONFLICT, p.id);
 		case UNREADABLE:
 			if (app.is_open && !app.store.conflicts.len()) win::open_in_explorer(app.settings.folder);
-		case EVENT: open_popup(EVENT, p.id, key);
+		case EVENT: open_popup(EVENT, p.id, key, p.value);
 		case TODO: open_popup(TODO, p.id, key);
 		case CELL: new_event(p.id, dates::moment_of((int)p.value, 0), 0, true);
 		case FINISH: finish(key);
@@ -333,7 +337,9 @@ fn void act(Part* part, bool by_mouse)
 		case DELETE: ask(REMOVE, p.id);
 		case OPEN_FOLDER: win::open_in_explorer(app.settings.folder);
 		case CHOOSE_FOLDER: choose_folder();
-		case YES: answer(0);
+		case START_WITH_WINDOWS: toggle_start_with_windows();
+		case IMPORT_ICS: import_ics_file();
+		case YES: answer((sz)p.value);
 		case KEEP: answer((sz)p.value);
 		case NO: close_question();
 		default: break;
@@ -348,6 +354,40 @@ fn void choose_folder()
 	close_popup();
 	open_store();
 	win::folder_changed = true;
+}
+
+fn void toggle_start_with_windows()
+{
+	bool next = !app.start_with_windows;
+	if (win::set_start_with_windows(next))
+	{
+		app.start_with_windows = next;
+	}
+	else
+	{
+		report("Could not change Start with Windows");
+	}
+}
+
+fn void import_ics_file() => @pool()
+{
+	if (!app.is_open) return;
+	String? path = win::choose_ics_file(app.window);
+	if (catch path) return;
+	char[]? bytes = file::load_temp(path);
+	if (catch bytes)
+	{
+		data::set_text(&app.import_note, "The file could not be read.");
+		return;
+	}
+	data::ImportReport? res = data::import_ics(&app.store, (String)bytes, first_calendar());
+	if (catch res)
+	{
+		data::set_text(&app.import_note, "Import failed: the calendar file could not be saved.");
+		return;
+	}
+	data::set_text(&app.import_note, res.summary());
+	app.is_dirty = true;
 }
 
 fn long default_start() // The next full hour, on the day that is shown
@@ -507,8 +547,16 @@ fn void end_drag(bool is_dropped)
 		case RESIZE:
 			Entry* e = app.store.find(EVENT, drag.id);
 			if (!e || (drag.start == drag.old_start && drag.end == drag.old_end)) return;
+			if (e.repeat.len > 0)
+			{
+				Entry moved = e.copy();
+				moved.start = drag.start;
+				moved.end = drag.end;
+				ask_scope(0, moved, dates::day_in(drag.old_start), drag.old_start, false);
+				return;
+			}
 			Entry moved = e.copy();
-			moved.start += drag.start - drag.old_start; // All occurrences move along
+			moved.start += drag.start - drag.old_start;
 			moved.end = moved.start + (drag.end - drag.start);
 			put(moved);
 		case CREATE:
@@ -760,7 +808,14 @@ fn bool on_key(win::Key key, bool control, bool shift, bool alt)
 	{
 		app.popup.origin = part.id;
 		app.popup.kind = part.action == EVENT ? PopupKind.EVENT : PopupKind.TODO;
+		app.popup.on = data::NO_DAY;
 		load_popup(part.key.tcopy());
+		if (part.action == EVENT && app.popup.entry.repeat.len > 0)
+		{
+			long occ_start;
+			long occ_end;
+			if (find_occurrence(part.key, part.value, &occ_start, &occ_end)) app.popup.on = dates::day_in(occ_start);
+		}
 		ask(REMOVE, 0);
 		return true;
 	}
@@ -812,6 +867,23 @@ fn bool move_event(Part* part, win::Key key, bool resizes) // With Alt and the a
 	}
 	bool is_time = key == UP || key == DOWN;
 	if ((e.all_day && is_time) || (resizes && !is_time)) return true;
+	if (e.repeat.len > 0)
+	{
+		long occ_start = e.start;
+		long occ_end = e.end;
+		find_occurrence(part.key, part.value, &occ_start, &occ_end);
+		Entry moved = e.copy();
+		moved.start = occ_start + (resizes ? 0 : by);
+		moved.end = occ_end + by;
+		if (moved.end < moved.start + (resizes ? 15 : 0))
+		{
+			moved.free();
+			return true;
+		}
+		ask_scope(part.id, moved, dates::day_in(occ_start), occ_start, false);
+		app.shows_focus = true;
+		return true;
+	}
 	Entry moved = e.copy();
 	if (!resizes) moved.start += by;
 	moved.end += by;

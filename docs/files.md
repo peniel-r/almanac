@@ -32,6 +32,7 @@ One entry per line, as JSON. Only the title is needed, and for an event its star
 | `place` | events | Text |
 | `repeat` | events | `daily`, `weekly`, `monthly` or `yearly`. A month without a 31st is left out |
 | `until` | events | The last day on which it may begin |
+| `of`, `on` | events | For one changed or skipped occurrence of a repeating event: `of` is its `id`, `on` is the original day. With `deleted`, that occurrence is skipped |
 | `remind` | events | Minutes before the start |
 | `due`, `done` | to-dos | A day |
 | `notes` | events, to-dos | Text; `\n` starts a new line |

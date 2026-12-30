@@ -67,6 +67,41 @@ fn void finds_the_next_reminder() => @pool()
 	test::eq(second.at, dates::parse_moment("2026-12-31T09:00")!!);
 }
 
+fn void changes_and_skips_one_occurrence() => @pool()
+{
+	Store store = with(`{"id":"rep1","title":"Standup","start":"2026-12-02T09:00","end":"2026-12-02T09:30","repeat":"weekly","until":"2026-12-23"}`, "");
+	defer store.close();
+	test::eq(count(&store, "2026-12-01", "2026-12-31"), 4);
+
+	// Skip Dec 9
+	int dec9 = dates::parse_day("2026-12-09")!!;
+	store.skip_occurrence("rep1", dec9)!!;
+	test::eq(count(&store, "2026-12-01", "2026-12-31"), 3);
+	test::eq(count(&store, "2026-12-09", "2026-12-09"), 0);
+
+	// Move and rename Dec 16 to Dec 17 14:00
+	int dec16 = dates::parse_day("2026-12-16")!!;
+	Entry changed = store.find(EVENT, "rep1").copy();
+	data::set_text(&changed.title, "Standup (moved)");
+	changed.start = dates::parse_moment("2026-12-17T14:00")!!;
+	changed.end = dates::parse_moment("2026-12-17T14:30")!!;
+	store.put_occurrence(changed, "rep1", dec16)!!;
+	test::eq(count(&store, "2026-12-16", "2026-12-16"), 0);
+	test::eq(count(&store, "2026-12-17", "2026-12-17"), 1);
+	test::eq(count(&store, "2026-12-01", "2026-12-31"), 3);
+
+	// Deleting the moved occurrence keeps Dec 16 skipped
+	String ex_id = data::exception_id("rep1", dec16);
+	defer ex_id.free(mem);
+	store.remove(EVENT, ex_id)!!;
+	test::eq(count(&store, "2026-12-16", "2026-12-17"), 0);
+	test::eq(count(&store, "2026-12-01", "2026-12-31"), 2);
+
+	// Deleting the whole series removes everything
+	store.remove(EVENT, "rep1")!!;
+	test::eq(count(&store, "2026-12-01", "2026-12-31"), 0);
+}
+
 module almanac::agenda_test;
 import almanac::data, almanac::dates, almanac::store_test;
 

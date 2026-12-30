@@ -8,6 +8,8 @@ const uint WM_NCACTIVATE = 0x86;
 const uint WM_GETOBJECT = 0x3D;
 const uint WM_THEMECHANGED = 0x31A;
 const uint WM_LBUTTONDBLCLK = 0x203;
+const uint WM_QUERYENDSESSION = 0x11;
+const uint WM_ENDSESSION = 0x16;
 
 constset Key : int
 {
@@ -57,6 +59,15 @@ extern fn int co_initialize(void* reserved, uint mode) @cname("CoInitializeEx") 
 extern fn void* imm_get_context(Window window) @cname("ImmGetContext") @private;
 extern fn Win32_BOOL imm_release_context(Window window, void* context) @cname("ImmReleaseContext") @private;
 extern fn Win32_BOOL imm_set_composition(void* context, Composition* place) @cname("ImmSetCompositionWindow") @private;
+extern fn void* create_mutex(void* security, Win32_BOOL initial_owner, WString name) @cname("CreateMutexW") @private;
+extern fn uint get_last_error() @cname("GetLastError") @private;
+extern fn Win32_BOOL close_handle(void* handle) @cname("CloseHandle") @private;
+extern fn Window find_window_ex(Window parent, Window after, WString class_name, WString title) @cname("FindWindowExW") @private;
+extern fn uint register_message(WString name) @cname("RegisterWindowMessageW") @private;
+extern fn Win32_BOOL post_message(Window window, uint message, Win32_WPARAM w, Win32_LPARAM l) @cname("PostMessageW") @private;
+extern fn uint window_process(Window window, uint* process_id) @cname("GetWindowThreadProcessId") @private;
+extern fn Win32_BOOL allow_foreground(uint process_id) @cname("AllowSetForegroundWindow") @private;
+extern fn Win32_BOOL is_window_visible(Window window) @cname("IsWindowVisible") @private;
 
 bool folder_changed; // The user has chosen another folder
 
@@ -166,8 +177,67 @@ fn void bring_to_front(Window window)
 {
 	Win32_WINDOWPLACEMENT placement = { .length = Win32_WINDOWPLACEMENT::size - Win32_RECT::size };
 	win32::getWindowPlacement(window, &placement);
+	if (!is_window_visible(window)) win32::showWindow(window, placement.showCmd == 3 ? 3 : 5);
 	if (placement.showCmd == 2) win32::showWindow(window, 9);
 	win32::setForegroundWindow(window);
+}
+
+fn void hide_window(Window window) => win32::showWindow(window, 0);
+
+struct SingleInstance
+{
+	void* mutex;
+	uint show_message;
+}
+
+fn ulong folder_hash(String folder) @private
+{
+	while (folder.len > 0 && (folder[folder.len - 1] == '\\' || folder[folder.len - 1] == '/')) folder = folder[:folder.len - 1];
+	ulong hash = 14695981039346656037;
+	foreach (c : folder)
+	{
+		if (c >= 'A' && c <= 'Z') c += 32;
+		if (c == '/') c = '\\';
+		hash = (hash ^ c) * 1099511628211;
+	}
+	return hash;
+}
+
+// Takes ownership for this folder. If another Almanac already has it, wakes it (when requested) and returns an empty mutex
+fn SingleInstance take_instance(String folder, bool wake_existing) => @pool()
+{
+	ulong h = folder_hash(folder);
+	uint message = register_message(string::tformat("Almanac.Show.%016x", h).to_temp_wstring()!!);
+	void* mutex = create_mutex(null, 0, string::tformat(`Local\Almanac-%016x`, h).to_temp_wstring()!!);
+	if (mutex && get_last_error() == 183) // ERROR_ALREADY_EXISTS
+	{
+		close_handle(mutex);
+		if (wake_existing)
+		{
+			WString name = "Almanac".to_temp_wstring()!!;
+			Window other = null;
+			while ((other = find_window_ex(null, other, name, null)) != null)
+			{
+				uint pid;
+				window_process(other, &pid);
+				if (pid != 0) allow_foreground(pid);
+				post_message(other, message, 0, 0);
+			}
+		}
+		return {};
+	}
+	return { .mutex = mutex, .show_message = message };
+}
+
+fn void release_instance(SingleInstance* instance)
+{
+	if (instance.mutex) close_handle(instance.mutex);
+	*instance = {};
+}
+
+fn uint register_taskbar_message() => @pool()
+{
+	return register_message("TaskbarCreated".to_temp_wstring()!!);
 }
 
 // Handles one message. NOT_FOUND when there is none, false when the program should end

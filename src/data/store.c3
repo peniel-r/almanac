@@ -328,7 +328,10 @@ fn void? Store.write(&self, Kind kind)
 		}
 		foreach (&version : conflict.versions) write_entry(&text, version);
 	}
-	foreach (&e : self.deleted[k]) if (self.today - e.deleted < KEEP_DELETED) write_entry(&text, e);
+	foreach (&e : self.deleted[k])
+	{
+		if (self.today - e.deleted < KEEP_DELETED || (e.on != NO_DAY && self.today - e.on < KEEP_DELETED)) write_entry(&text, e);
+	}
 	foreach (line : self.problems[k])
 	{
 		text.append_string(line);
@@ -387,6 +390,14 @@ fn Entry* Store.find(&self, Kind kind, String id) // Valid until the next change
 	return null;
 }
 
+fn Entry* Store.find_any(&self, Kind kind, String id) // Including deleted entries, so version counts are kept
+{
+	Entry* found = self.find(kind, id);
+	if (found) return found;
+	foreach (&e : self.deleted[kind.ordinal]) if (e.id == id) return e;
+	return null;
+}
+
 fn void? Store.change(&self, Entry e) // Takes it over, also when it fails
 {
 	Kind kind = e.kind;
@@ -439,9 +450,48 @@ fn void? Store.remove(&self, Kind kind, String id)
 	if (!e) return;
 	Entry trace = new_entry(kind, "");
 	set_text(&trace.id, id);
+	if (e.of.len > 0)
+	{
+		set_text(&trace.of, e.of);
+		trace.on = e.on;
+	}
 	foreach (count : e.v) trace.count(count.pc, count.changes);
 	trace.deleted = self.today;
 	return self.put(trace);
+}
+
+// Skips one occurrence of a repeating event by writing a deleted exception entry
+fn void? Store.skip_occurrence(&self, String parent_id, int on_day)
+{
+	String id = exception_id(parent_id, on_day);
+	defer id.free(mem);
+	Entry trace = new_entry(EVENT, "");
+	set_text(&trace.id, id);
+	set_text(&trace.of, parent_id);
+	trace.on = on_day;
+	Entry* old = self.find_any(EVENT, id);
+	if (old) foreach (count : old.v) trace.count(count.pc, count.changes);
+	trace.deleted = self.today;
+	return self.put(trace);
+}
+
+// Saves one changed occurrence of a repeating event as its own entry. Takes over `e`
+fn void? Store.put_occurrence(&self, Entry e, String parent_id, int on_day)
+{
+	String id = exception_id(parent_id, on_day);
+	set_text(&e.id, id);
+	id.free(mem);
+	set_text(&e.of, parent_id);
+	e.on = on_day;
+	set_text(&e.repeat, "");
+	e.until = NO_DAY;
+	e.deleted = NO_DAY;
+	foreach (&count : e.v) if (count.pc.len > 0) count.pc.free(mem);
+	if (e.v.len > 0) mem::free(e.v.ptr);
+	e.v = {};
+	Entry* old = self.find_any(EVENT, e.id);
+	if (old) foreach (count : old.v) e.count(count.pc, count.changes);
+	return self.put(e);
 }
 
 // The user has chosen one version of a conflict. It then knows of all others

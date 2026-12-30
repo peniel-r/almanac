@@ -32,11 +32,13 @@ struct Entry
 	String place;
 	String notes;
 	String repeat;   // daily, weekly, monthly or yearly
+	String of;       // The id of a repeating event, if this is one changed or skipped occurrence
 	String extra;    // Members that this version does not know, as they were, each with a comma behind it
 	long start;      // For events
 	long end;        // The first minute after it
 	bool all_day;
 	int until;       // The last day on which a repeating event may begin
+	int on;          // The original day of a changed or skipped occurrence
 	int due;
 	int done;
 	int deleted;
@@ -47,7 +49,7 @@ struct Entry
 }
 
 fn Entry new_entry(Kind kind, String title) => {
-	.kind = kind, .title = copy_text(title), .until = NO_DAY, .due = NO_DAY, .done = NO_DAY, .deleted = NO_DAY,
+	.kind = kind, .title = copy_text(title), .until = NO_DAY, .on = NO_DAY, .due = NO_DAY, .done = NO_DAY, .deleted = NO_DAY,
 	.remind = NO_REMINDER };
 
 fn void free_text(String* text) @local
@@ -66,7 +68,7 @@ fn void set_text(String* field, String text)
 fn void Entry.free(&self)
 {
 	foreach (field : (String*[]) { &self.id, &self.title, &self.calendar, &self.color, &self.place, &self.notes, &self.repeat,
-	                               &self.extra }) free_text(field);
+	                               &self.of, &self.extra }) free_text(field);
 	foreach (&count : self.v) free_text(&count.pc);
 	if (self.v.len > 0) mem::free(self.v.ptr);
 	self.v = {};
@@ -84,6 +86,7 @@ fn Entry Entry.copy(&self)
 	copy.place = copy_text(self.place);
 	copy.notes = copy_text(self.notes);
 	copy.repeat = copy_text(self.repeat);
+	copy.of = copy_text(self.of);
 	copy.extra = copy_text(self.extra);
 	copy.v = {};
 	foreach (count : self.v) copy.count(count.pc, count.changes);
@@ -195,6 +198,8 @@ fn void write_content(DString* out, Entry* e) @local // Everything but `v` and `
 	write_member(out, "notes", e.notes);
 	write_member(out, "repeat", e.repeat);
 	write_day_member(out, "until", e.until);
+	write_member(out, "of", e.of);
+	write_day_member(out, "on", e.on);
 	if (e.remind != NO_REMINDER) out.appendf(`"remind":%d,`, e.remind);
 	write_day_member(out, "deleted", e.deleted);
 	out.append_string(e.extra);
@@ -287,6 +292,15 @@ fn ulong hash_of(Entry* e, ulong salt)
 	return hash ^ (hash >> 29);
 }
 
+fn String exception_id(String parent_id, int on_day) // The caller owns it
+{
+	ulong hash = 14695981039346656037;
+	foreach (c : parent_id) hash = (hash ^ c) * 1099511628211;
+	hash = (hash ^ ':') * 1099511628211;
+	for (int i = 0; i < 4; i++) hash = (hash ^ (ulong)((on_day >> (i * 8)) & 0xFF)) * 1099511628211;
+	return make_id(hash ^ (hash >> 29));
+}
+
 fn Entry? read_entry(Kind kind, String line)
 {
 	Entry e = new_entry(kind, "");
@@ -321,9 +335,11 @@ fn Entry? read_entry(Kind kind, String line)
 			case "place": read_text(&e.place, value)!;
 			case "notes": read_text(&e.notes, value)!;
 			case "repeat": read_text(&e.repeat, value)!;
+			case "of": read_text(&e.of, value)!;
 			case "start": start = value;
 			case "end": end = value;
 			case "until": e.until = read_day(value)!;
+			case "on": e.on = read_day(value)!;
 			case "due": e.due = read_day(value)!;
 			case "done": e.done = read_day(value)!;
 			case "deleted": e.deleted = read_day(value)!;
@@ -350,6 +366,8 @@ fn Entry? read_entry(Kind kind, String line)
 			case "yearly": break;
 			default: return UNREADABLE~; // Shown as if it were once, it would be wrong
 		}
+		if ((e.of.len > 0) != (e.on != NO_DAY)) return UNREADABLE~;
+		if (e.of.len > 0 && e.repeat.len > 0) return UNREADABLE~;
 	}
 	else if (e.id.len == 0)
 	{

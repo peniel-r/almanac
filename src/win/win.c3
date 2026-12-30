@@ -26,8 +26,20 @@ extern fn Win32_BOOL next_change(void* handle) @cname("FindNextChangeNotificatio
 extern fn void co_task_free(void* memory) @cname("CoTaskMemFree") @private;
 extern fn void* browse_for_folder(BrowseInfo* info) @cname("SHBrowseForFolderW") @private;
 extern fn Win32_BOOL path_from_list(void* list, Char16* path) @cname("SHGetPathFromIDListW") @private;
+extern fn Win32_BOOL get_open_file_name(OpenFileName* info) @cname("GetOpenFileNameW") @private;
 extern fn Win32_BOOL notify_icon(uint message, NotifyIcon* data) @cname("Shell_NotifyIconW") @private;
 extern fn Win32_BOOL computer_name(Char16* name, uint* size) @cname("GetComputerNameW") @private;
+extern fn uint module_file_name(void* handle, Char16* buffer, uint size) @cname("GetModuleFileNameW") @private;
+extern fn int reg_open_key(Win32_HKEY key, WString subkey, uint options, uint access, Win32_HKEY* out) @cname("RegOpenKeyExW") @private;
+extern fn int reg_set_value(Win32_HKEY key, WString name, uint reserved, uint type, void* data, uint size) @cname("RegSetValueExW") @private;
+extern fn int reg_delete_value(Win32_HKEY key, WString name) @cname("RegDeleteValueW") @private;
+extern fn int reg_close_key(Win32_HKEY key) @cname("RegCloseKey") @private;
+extern fn void* create_popup_menu() @cname("CreatePopupMenu") @private;
+extern fn Win32_BOOL append_menu(void* menu, uint flags, uptr id, WString text) @cname("AppendMenuW") @private;
+extern fn Win32_BOOL set_menu_default(void* menu, uint item, Win32_BOOL by_pos) @cname("SetMenuDefaultItem") @private;
+extern fn uint track_popup_menu(void* menu, uint flags, int x, int y, int reserved, Window window, void* rect) @cname("TrackPopupMenu") @private;
+extern fn Win32_BOOL destroy_menu(void* menu) @cname("DestroyMenu") @private;
+extern fn Win32_BOOL get_cursor_pos(Win32_POINT* pt) @cname("GetCursorPos") @private;
 
 fn long now() // The local time, in minutes, as almanac::dates counts
 {
@@ -216,6 +228,28 @@ fn String? choose_folder(Window owner) // Temporary
 	return string::tfrom_wstring((WString)&path);
 }
 
+struct OpenFileName @private
+{
+	uint size; Window owner; void* instance; Char16* filter; Char16* custom_filter; uint max_custom_filter; uint filter_index;
+	Char16* file; uint max_file; Char16* file_title; uint max_file_title; Char16* initial_dir; Char16* title;
+	uint flags; ushort file_offset; ushort file_extension; Char16* def_ext; iptr cust_data; void* hook; Char16* template_name;
+	void* pv_reserved; uint dw_reserved; uint flags_ex;
+}
+
+fn String? choose_ics_file(Window owner) // Temporary
+{
+	const String FILTER = "Calendar files (*.ics)\0*.ics\0All files (*.*)\0*.*\0\0";
+	Char16[FILTER.len] filter;
+	foreach (i, c : FILTER) filter[i] = c;
+	Char16[1024] path;
+	OpenFileName info = {
+		.size = OpenFileName::size, .owner = owner, .filter = &filter, .file = &path, .max_file = path.len,
+		.title = "Import calendar (.ics)".to_temp_wstring()!!, .flags = 0x1000 | 0x800 | 0x8
+	};
+	if (!get_open_file_name(&info)) return NOT_FOUND~;
+	return string::tfrom_wstring((WString)&path);
+}
+
 // A handle that is signaled when a file in the folder has changed, or null
 fn void* watch(String folder) => @pool()
 {
@@ -275,6 +309,14 @@ fn void put_text(Char16[] field, String text) @private => @pool()
 	field[length] = 0;
 }
 
+fn bool add_tray_icon(Window window, uint message)
+{
+	NotifyIcon icon = { .size = NotifyIcon::size, .window = window, .id = 1, .flags = 1 | 2 | 4, .message = message,
+	                    .icon = win32::loadIconW(win32::getModuleHandleW(null), (WString)(uptr)1) };
+	put_text(&icon.tip, "Almanac");
+	return notify_icon(1, &icon) != 0 || notify_icon(0, &icon) != 0;
+}
+
 fn bool notify(Window window, uint message, String title, String text) // An icon in the tray while it is shown
 {
 	NotifyIcon icon = { .size = NotifyIcon::size, .window = window, .id = 1, .flags = 1 | 2 | 4 | 0x10, .message = message,
@@ -282,11 +324,64 @@ fn bool notify(Window window, uint message, String title, String text) // An ico
 	put_text(&icon.tip, "Almanac");
 	put_text(&icon.title, title);
 	put_text(&icon.text, text.len > 0 ? text : " ");
-	return notify_icon(0, &icon) != 0 || notify_icon(1, &icon) != 0;
+	return notify_icon(1, &icon) != 0 || notify_icon(0, &icon) != 0;
 }
 
 fn void end_notification(Window window)
 {
 	NotifyIcon icon = { .size = NotifyIcon::size, .window = window, .id = 1 };
 	notify_icon(2, &icon);
+}
+
+// Native context menu for the tray icon (W8): 1 = Open, 2 = Quit, 0 = cancelled
+fn int tray_menu(Window window) => @pool()
+{
+	void* menu = create_popup_menu();
+	if (!menu) return 0;
+	defer destroy_menu(menu);
+	append_menu(menu, 0, 1, "Open".to_temp_wstring()!!);
+	append_menu(menu, 0, 2, "Quit".to_temp_wstring()!!);
+	set_menu_default(menu, 1, 0);
+	Win32_POINT pt;
+	get_cursor_pos(&pt);
+	win32::setForegroundWindow(window);
+	uint chosen = track_popup_menu(menu, 0x0100 | 0x0002 | 0x0080, pt.x, pt.y, 0, window, null);
+	post_message(window, 0, 0, 0);
+	return (int)chosen;
+}
+
+// ---- Start with Windows
+
+const String RUN_KEY @private = `Software\Microsoft\Windows\CurrentVersion\Run`;
+
+fn bool starts_with_windows() => @pool()
+{
+	const Win32_HKEY CURRENT_USER = (Win32_HKEY)(uptr)0x80000001;
+	uint size = 0;
+	return win32::regGetValueW(CURRENT_USER, RUN_KEY.to_temp_wstring()!!, "Almanac".to_temp_wstring()!!, 2, null, null, &size) == 0 && size > 0;
+}
+
+fn bool set_start_with_windows(bool on) => @pool()
+{
+	const Win32_HKEY CURRENT_USER = (Win32_HKEY)(uptr)0x80000001;
+	Win32_HKEY key;
+	if (reg_open_key(CURRENT_USER, RUN_KEY.to_temp_wstring()!!, 0, 0x0002, &key) != 0) return false;
+	defer reg_close_key(key);
+	WString name = "Almanac".to_temp_wstring()!!;
+	if (!on)
+	{
+		int status = reg_delete_value(key, name);
+		return status == 0 || status == 2; // ERROR_FILE_NOT_FOUND: already off
+	}
+	Char16[1024] path;
+	uint len = module_file_name(null, &path, path.len);
+	if (len == 0 || len >= path.len) return false;
+	String? exe = string::tfrom_utf16(path[:len]);
+	if (catch exe) return false;
+	String cmd = string::tformat(`"%s" --tray`, exe);
+	WString? z = cmd.to_temp_wstring();
+	if (catch z) return false;
+	uint units = 0;
+	while (z[units] != 0) units++;
+	return reg_set_value(key, name, 0, 1, z, (units + 1) * 2) == 0;
 }

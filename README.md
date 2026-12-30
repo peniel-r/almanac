@@ -39,4 +39,4 @@ Needs [C3](https://c3-lang.org) 0.8.7 (`scoop install main/c3`) and the Build To
 
 ## Not in this version
 
-Changing one occurrence of a repeating event alone, time zones, weeks that begin on Sunday, and importing `.ics` files.
+Time zones and weeks that begin on Sunday.
