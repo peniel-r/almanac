@@ -52,6 +52,8 @@ function Build-Program([string] $Target) {
     Invoke-C3 'build', $Target, '-z', "$PSScriptRoot/build/almanac.res"
 }
 function Test-Program([string] $Target) {
+    Get-ChildItem build/test-data -Directory -ErrorAction Ignore | Where-Object LastWriteTime -lt (Get-Date).AddMinutes(-10) |
+        Remove-Item -Recurse -Force # Not newer ones: test and asan run at the same time
     New-Item -ItemType Directory -Force "build/$Target" | Out-Null
     Remove-Item "build/$Target/testrun.exe" -ErrorAction Ignore # So that an old one is never taken for a new one
     Invoke-C3 'build', $Target

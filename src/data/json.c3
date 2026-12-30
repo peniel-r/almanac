@@ -32,7 +32,7 @@ fn void? Reader.expect(&self, char c)
 	self.at++;
 }
 
-fn void? Reader.skip_string(&self) @local
+fn void? Reader.skip_string(&self)
 {
 	self.expect('"')!;
 	while (self.at < self.text.len)
@@ -45,7 +45,7 @@ fn void? Reader.skip_string(&self) @local
 	return DAMAGED~;
 }
 
-fn void? Reader.skip_value(&self, int depth = 0) @local
+fn void? Reader.skip_value(&self, int depth = 0)
 {
 	if (depth > DEEPEST) return DAMAGED~;
 	self.skip_space();
@@ -174,7 +174,10 @@ fn String? read_string(Allocator allocator, String raw)
 					c = 0x10000 + ((c - 0xD800) << 10) + (low - 0xDC00);
 					i += 6;
 				}
-				else if (c == 0 || (c >= 0xDC00 && c < 0xE000)) return DAMAGED~;
+				else if (c == 0 || (c >= 0xDC00 && c < 0xE000))
+				{
+					return DAMAGED~;
+				}
 				out.append_char32((Char32)c);
 			default: return DAMAGED~;
 		}
@@ -197,7 +200,14 @@ fn void write_string(DString* out, String text)
 			case '\r': out.append_string(`\r`);
 			case '\t': out.append_string(`\t`);
 			default:
-				if (c < 0x20) out.appendf(`\u%04x`, c); else out.append_char(c);
+				if (c < 0x20)
+				{
+					out.appendf(`\u%04x`, c);
+				}
+				else
+				{
+					out.append_char(c);
+				}
 		}
 	}
 	out.append_char('"');

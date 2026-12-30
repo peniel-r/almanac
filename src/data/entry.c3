@@ -47,7 +47,7 @@ struct Entry
 }
 
 fn Entry new_entry(Kind kind, String title) => {
-	.kind = kind, .title = title.copy(mem), .until = NO_DAY, .due = NO_DAY, .done = NO_DAY, .deleted = NO_DAY,
+	.kind = kind, .title = copy_text(title), .until = NO_DAY, .due = NO_DAY, .done = NO_DAY, .deleted = NO_DAY,
 	.remind = NO_REMINDER };
 
 fn void free_text(String* text) @local
@@ -228,8 +228,8 @@ fn void write_entry(DString* out, Entry* e) // One line, with its end
 fn void? read_text(String* field, String raw) @local
 {
 	String text = json::read_string(mem, raw)!;
-	free_text(field);
-	if (text.len == 0) text.free(mem); else *field = text;
+	set_text(field, text);
+	text.free(mem);
 }
 
 fn int? read_day(String raw) @local
@@ -261,7 +261,7 @@ fn void? read_counts(Entry* e, String raw) @local
 }
 
 // The key with its quotes, which stand around it in the text it is a part of
-fn String raw_key(String text, String key) @local => (key.ptr - 1)[:key.len + 2];
+fn String raw_key(String text, String key) @local => (String)(key.ptr - 1)[:key.len + 2];
 
 const String ID_LETTERS = "0123456789abcdefghjkmnpqrstvwxyz";
 
@@ -351,12 +351,15 @@ fn Entry? read_entry(Kind kind, String line)
 			default: return UNREADABLE~; // Shown as if it were once, it would be wrong
 		}
 	}
-	else if (e.id.len == 0) return UNREADABLE~;
+	else if (e.id.len == 0)
+	{
+		return UNREADABLE~;
+	}
 
 	if (e.id.len == 0)
 	{
 		e.has_new_id = true;
-		e.id = make_id(hash_of(&e, kind.ordinal));
+		e.id = make_id(hash_of(&e, (ulong)kind.ordinal));
 	}
 	DString content;
 	content.init(mem);

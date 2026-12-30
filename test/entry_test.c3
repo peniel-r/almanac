@@ -1,16 +1,6 @@
 module almanac::entry_test @test;
 import almanac::data, almanac::dates, std::core::test, std::math::random;
 
-fn String again(Kind kind, String line) @local // What is written after reading a line; temporary
-{
-	Entry e = data::read_entry(kind, line)!!;
-	defer e.free();
-	DString out;
-	out.tinit();
-	data::write_entry(&out, &e);
-	return out.str_view().tcopy();
-}
-
 fn void survives_the_round_trip() => @pool()
 {
 	String[*] lines = {
@@ -59,9 +49,6 @@ fn void gives_the_same_id_twice() => @pool()
 	assert(a.has_new_id);
 	test::eq(a.id.len, 10);
 }
-
-fn Entry with_counts(String counts) @local => data::read_entry(TODO, string::tformat(`{"id":"a","title":"t","v":%s,"sum":"%s"}`,
-	counts, "f41466fc"))!!;
 
 fn void knows_the_newer_version() => @pool()
 {
@@ -112,13 +99,12 @@ fn void survives_damage() => @pool()
 	for (int i = 0; i < 20_000; i++) @pool()
 	{
 		char[] damaged = ((char[])line.tcopy());
-		for (int k = 0; k < 1 + i % 4; k++) damaged[(sz)random.next(damaged.len)] = (char)random.next(256);
-		String text = (String)damaged[:1 + (sz)random.next(damaged.len)];
+		for (int k = 0; k < 1 + i % 4; k++) damaged[random::next(&random, damaged.len)] = (char)(i % 4 < 2 ? random::next(&random, 256) : 32 + random::next(&random, 95));
+		String text = (String)damaged[:1 + random::next(&random, damaged.len)];
 		if (i % 2) text = (String)damaged;
 		Entry? e = data::read_entry(EVENT, text);
 		if (try e)
 		{
-			String once;
 			DString out;
 			out.tinit();
 			data::write_entry(&out, &e);
@@ -129,4 +115,17 @@ fn void survives_damage() => @pool()
 		}
 	};
 	assert(taken > 100 && taken < 19_000, "%d", taken); // Otherwise this tests nothing
+}
+
+module almanac::entry_test;
+import almanac::data;
+
+fn String again(Kind kind, String line) // What is written after reading a line; temporary
+{
+	Entry e = data::read_entry(kind, line)!!;
+	defer e.free();
+	DString out;
+	out.tinit();
+	data::write_entry(&out, &e);
+	return out.str_view()[..^2].tcopy(); // Without the end of the line
 }
