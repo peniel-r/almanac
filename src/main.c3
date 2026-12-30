@@ -6,7 +6,7 @@ import almanac::accessible, almanac::form, almanac::ui, almanac::win, std::os::w
 
 const uint TRAY_MESSAGE = 0x8001;
 const uint SMALLEST_WIDTH = 480;
-const uint SMALLEST_HEIGHT = 400;
+const uint SMALLEST_HEIGHT = 360;
 
 struct Main
 {
@@ -35,6 +35,7 @@ fn int main(String[] arguments)
 	for (sz i = 1; i < arguments.len; i++)
 	{
 		if (arguments[i] == "--folder" && i + 1 < arguments.len) m.folder_argument = arguments[++i];
+		if (arguments[i] == "--look" && i + 1 < arguments.len) win::pretended = arguments[++i];
 		if (arguments[i] == "--bench") m.bench = 200;
 		if (arguments[i] == "--hidden") is_shown = false; // For tests: it does not take the focus
 	}
@@ -103,7 +104,7 @@ fn void resize()
 	Main* m = &main_window;
 	int[2] size = win::client_size(m.window);
 	if (size[0] == 0 || size[1] == 0) return;
-	m.scale = (float)win::dpi(m.window) / 96 * app::app.look.text_scale;
+	m.scale = win::pretended_scale() > 0 ? win::pretended_scale() : (float)win::dpi(m.window) / 96 * app::app.look.text_scale;
 	app::app.width = (float)size[0] / m.scale;
 	app::app.height = (float)size[1] / m.scale;
 	app::app.must_jump = true;

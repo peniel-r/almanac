@@ -146,11 +146,19 @@ fn void draw_header()
 
 	// Titles only fade when the view changes (V7)
 	Style style = { .size = 16, .is_strong = true };
-	Box title = { 152, y, 210, 32 };
+	float right = app.width - 10;
+	float tab_width = math::clamp((right - 66 - 16 - 148) / View::len - 2, 40.0f, 72.0f); // Smaller in a narrow window
+	float left = right - 66 - 16 - (tab_width + 2) * View::len;
+	Box title = { 152, y, math::max(0.0f, math::min(210.0f, left - 160)), 32 };
+	if (title.width < 90) title.width = 0; // The sidebar or the days say it, too
 	float way = app.slide.is_on ? app.slide.way.value : 1;
 	String old = title_of(app.slide.view, app.slide.day);
 	String fresh = title_of(app.view, app.day);
-	if (app.slide.is_on && old != fresh)
+	if (title.width == 0)
+	{
+		fresh = title_of(app.view, app.day);
+	}
+	else if (app.slide.is_on && old != fresh)
 	{
 		render::text(old, title, look::with_opacity(p.text, math::clamp(1 - way * 1.5f, 0.0f, 1.0f)), style);
 		render::text(fresh, title, look::with_opacity(p.text, math::clamp(way * 1.5f - 0.5f, 0.0f, 1.0f)), style);
@@ -161,14 +169,11 @@ fn void draw_header()
 	}
 	add_part({ .role = TEXT, .box = title, .id = 1 }, fresh);
 
-	float right = app.width - 10;
 	tool(SETTINGS, { right - 32, y, 32, 32 }, SLIDERS, "Settings");
 	tool(NEW_EVENT, { right - 66, y, 32, 32 }, PLUS, "New event (N)");
 
 	// The current view is cut out of the pastel and stands in the frost (M5)
-	const float TAB = 72;
-	float left = right - 66 - 16 - (TAB + 2) * View::len;
-	Box current = { left + (TAB + 2) * app.view.ordinal, 8, TAB, HEADER - 8 };
+	Box current = { left + (tab_width + 2) * app.view.ordinal, 8, tab_width, HEADER - 8 };
 	if (app.must_jump && app.frames < 3) app.tab_x.set(0);
 	if (app.tab_width.value == 0 || app.tab_width.target != app.width) // The window has another size: it does not move
 	{
@@ -177,17 +182,17 @@ fn void draw_header()
 	}
 	if (app.tab_x.target != current.x) app.tab_x.aim(current.x, look::seconds_for(current.x - app.tab_x.value, app.look.is_animated));
 	tick(&app.tab_x, 1);
-	Box tab = { app.tab_x.value, 5, TAB, HEADER - 5 };
+	Box tab = { app.tab_x.value, 5, tab_width, HEADER - 5 };
 	float line = hair();
-	render::clip({ tab.x, 0, TAB, HEADER });
-	render::fill({ tab.x, tab.y, TAB, HEADER + 10 }, p.pastel, 8);
-	render::outline({ tab.x, tab.y, TAB, HEADER + 10 }, p.hairline, 8, line);
+	render::clip({ tab.x, 0, tab_width, HEADER });
+	render::fill({ tab.x, tab.y, tab_width, HEADER + 10 }, p.pastel, 8);
+	render::outline({ tab.x, tab.y, tab_width, HEADER + 10 }, p.hairline, 8, line);
 	render::unclip();
 	render::fill({ 0, HEADER - line, tab.x, line }, p.hairline);
 	render::fill({ tab.right(), HEADER - line, app.width - tab.right(), line }, p.hairline);
 	foreach (i, view : View::values)
 	{
-		Box box = { left + (TAB + 2) * (float)i, y, TAB, 32 };
+		Box box = { left + (tab_width + 2) * (float)i, y, tab_width, 32 };
 		bool is_on = view == app.view;
 		ulong id = add_part({ .action = SHOW_VIEW, .value = i, .role = TAB, .box = box, .is_on = is_on, .takes_focus = true }, view.title);
 		if (!is_on) plate(id, box, 6, ROW, false);
@@ -547,10 +552,10 @@ fn void draw_event(Moment* m, Box to, ulong id, long value, int day, float down 
 		render::outline(box, app.look.palette.is_contrast ? app.look.palette.text : app.look.palette.accent, 6, 2);
 		return;
 	}
-	draw_event_box(m, box, id);
+	draw_event_box(m, box, id, dates::day_in(m.start) == day);
 }
 
-fn void draw_event_box(Moment* m, Box box, ulong id)
+fn void draw_event_box(Moment* m, Box box, ulong id, bool begins = true)
 {
 	Palette* p = &app.look.palette;
 	Shades s;
@@ -579,7 +584,7 @@ fn void draw_event_box(Moment* m, Box box, ulong id)
 	bool is_whole = m.entry.all_day;
 	if (box.height < 34)
 	{
-		String text = is_whole || box.width < 90 ? title : string::tformat("%s %s", form::time_text(dates::minute_in(m.start)), title);
+		String text = is_whole || !begins || box.width < 90 ? title : string::tformat("%s %s", form::time_text(dates::minute_in(m.start)), title);
 		render::text(text, inner, s.text, { .size = 12 });
 		return;
 	}
@@ -722,8 +727,8 @@ fn void draw_agenda(int first, Box box)
 			plate(id, row, 6, ROW, false);
 			Shades s;
 			tint_of(m.entry, &s);
-			render::fill({ x + 10, y + 8, 3, 18 }, s.edge, 1.5f);
-			render::text(form::span_text(m.start, m.end, m.entry.all_day), { x + 24, y, 130, 34 }, p.muted);
+			render::fill({ x + 14, y + 8, 3, 18 }, s.edge, 1.5f);
+			render::text(form::span_text(m.start, m.end, m.entry.all_day), { x + 32, y, 124, 34 }, p.muted);
 			render::text(m.entry.title.len > 0 ? m.entry.title : "New event", { x + 160, y, width - 160 - (m.entry.place.len > 0 ? 170 : 10), 34 }, p.text);
 			render::text(m.entry.place, { x + width - 160, y, 150, 34 }, p.muted);
 			y += 36;

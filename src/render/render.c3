@@ -95,6 +95,8 @@ const Win32_GUID ID_DWRITE_FACTORY @private = { 0xb859ee5a, 0xd838, 0x4b5b, x"a2
 const Win32_GUID ID_DCOMP_DEVICE @private = { 0xc37ea93a, 0xe7aa, 0x450d, x"b16f9746cb0407f3" };
 
 void* d3d @private;
+void* work @private;        // What D3D has been told to do
+void* is_finished @private; // Asks whether it is done
 void* dxgi @private;
 void* factory @private;
 void* d2d @private;
@@ -128,6 +130,8 @@ alias CreateObject @private = fn int(void*, void**);
 alias SetObject @private = fn int(void*, void*);
 alias SetTarget @private = fn void(void*, void*);
 alias Commit @private = fn int(void*);
+alias CreateQuery @private = fn int(void*, int[2]*, void**);
+alias GetData @private = fn int(void*, void*, void*, uint, uint);
 alias SetColor @private = fn void(void*, Color*);
 alias SetDpi @private = fn void(void*, float, float);
 alias SetMode @private = fn void(void*, int);
@@ -158,7 +162,8 @@ fn void? open(Win32_HWND window, uint width, uint height, float scale)
 	// WARP draws with the processor. That is enough for a window that rarely changes, and saves the memory of a driver
 	const int WARP = 5;
 	const uint FLAGS = 0x20 | 1; // BGRA, one thread
-	must(d3d11_create_device(null, WARP, null, FLAGS, null, 0, 7, &d3d, null, null))!;
+	must(d3d11_create_device(null, WARP, null, FLAGS, null, 0, 7, &d3d, null, &work))!;
+	must(call(d3d, 24, CreateQuery, &&(int[2]) { 0, 0 }, &is_finished))!;
 	must(call(d3d, 0, Query, &&ID_DXGI_DEVICE, &dxgi))!;
 	void* adapter;
 	must(call(dxgi, 7, GetAdapter, &adapter))!;
@@ -214,7 +219,7 @@ fn void close()
 	foreach (&cached : cache) release(&cached.layout);
 	cache = {};
 	foreach (object : (void**[]) { &bitmap, &visual, &target, &chain, &composition, &ellipsis, &format, &write, &stroke, &brush,
-	                               &context, &device, &d2d, &factory, &dxgi, &d3d }) release(object);
+	                               &context, &device, &d2d, &factory, &dxgi, &is_finished, &work, &d3d }) release(object);
 }
 
 fn float scale() => scale_now; // Physical pixels for each of ours
@@ -236,6 +241,15 @@ fn void? end() // Fails when the device is lost: then close, and open again
 	int drawn = call(context, 49, EndDraw, null, null);
 	call(context, 74, SetTarget, null);
 	must(drawn)!;
+	// WARP draws on threads of its own. Without waiting for them, Windows sometimes shows a picture that is half done
+	call(work, 28, SetTarget, is_finished);
+	int state = 1;
+	for (int i = 0; state == 1; i++)
+	{
+		state = call(work, 29, GetData, is_finished, null, 0, 0);
+		if (state == 1 && i > 10) win32::sleep(i > 1000 ? 1 : 0);
+	}
+	must(state)!;
 	must(call(chain, 8, Present, 0, 0))!;
 }
 

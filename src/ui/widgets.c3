@@ -144,9 +144,9 @@ fn void plate(ulong id, Box box, float radius, Plate kind, bool is_on)
 	render::fill(box, look::with_opacity(p.ink, (0.055f + 0.005f * dark) * light.press), radius);
 }
 
-fn void button(Action action, Box box, String text, Plate kind, long value = 0)
+fn void button(Action action, Box box, String text, Plate kind, long value = 0, String name = "")
 {
-	ulong id = add_part({ .action = action, .value = value, .role = BUTTON, .box = box, .takes_focus = true }, text);
+	ulong id = add_part({ .action = action, .value = value, .role = BUTTON, .box = box, .takes_focus = true }, name.len > 0 ? name : text);
 	plate(id, box, 6, kind, false);
 	render::text(text, box, kind == MAIN ? app.look.palette.on_accent : app.look.palette.text, { .is_centered = true });
 }

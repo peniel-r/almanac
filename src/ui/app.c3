@@ -570,6 +570,7 @@ fn void on_mouse_down(float x, float y, bool is_double)
 
 fn void on_mouse_up(float x, float y)
 {
+	on_mouse_move(x, y);
 	app.is_dirty = true;
 	ulong pressed = app.pressed;
 	app.pressed = 0;
@@ -600,7 +601,12 @@ fn void on_mouse_leave()
 
 fn void on_wheel(float lines)
 {
-	if (app.question.surface.is_open || app.popup.surface.is_open) return;
+	Surface* surface = app.question.surface.is_open ? &app.question.surface : app.popup.surface.is_open ? &app.popup.surface : null;
+	if (surface)
+	{
+		scroll_to(&surface.scroll, surface.scroll.target - lines * HOUR, surface.most);
+		return;
+	}
 	Spring* scroll = null;
 	float most;
 	if (app.mouse_x > app.width - TODO_WIDTH && has_todo_panel())
@@ -636,7 +642,9 @@ fn void set_focus(ulong id) // By the keyboard
 	Part* part = app.parts.find(id);
 	if (part && part.scroll)
 	{
-		float most = part.scroll == &app.todo_scroll ? app.todo_most : part.scroll == &app.list_scroll ? app.list_most : app.grid_most;
+		float most = part.scroll == &app.todo_scroll ? app.todo_most : part.scroll == &app.list_scroll ? app.list_most
+			: part.scroll == &app.popup.surface.scroll ? app.popup.surface.most
+			: part.scroll == &app.question.surface.scroll ? app.question.surface.most : app.grid_most;
 		float above = part.visible.y - part.box.y;
 		float missing = part.box.height - part.visible.height;
 		if (missing > 1)

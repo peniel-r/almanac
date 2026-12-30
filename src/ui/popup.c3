@@ -17,6 +17,8 @@ struct Surface
 	Spring x;       // Progress from 0 to 1
 	Spring y;
 	Spring height;  // Follows the content
+	Spring scroll;  // If the window is lower than that
+	float most;
 	Box origin;
 	bool has_origin;
 	bool is_layered;
@@ -90,6 +92,9 @@ fn void Surface.put(&self, float width, float height) // Next to its origin, ins
 {
 	const float GAP = 8;
 	Box o = self.origin;
+	self.most = math::max(0.0f, height - (app.height - 2 * GAP));
+	height -= self.most;
+	if (self.scroll.target > self.most) self.scroll.set(self.most);
 	float x = (app.width - width) / 2;
 	float y = (app.height - height) / 2;
 	if (self.has_origin)
@@ -118,10 +123,12 @@ fn void Surface.begin(&self, float radius)
 	render::fill(g.box, app.look.palette.frost, radius);
 	render::outline(g.box, app.look.palette.hairline, radius, hair());
 	render::clip(g.box);
-	render::transform(g.x, g.y, g.scale_x, g.scale_y);
+	tick(&self.scroll, 1);
+	float scroll = render::snap(self.scroll.value);
+	render::transform(g.x, g.y - scroll * g.scale_y, g.scale_x, g.scale_y);
 	app.offset_x = b.x;
-	app.offset_y = b.y;
-	app.scroll_now = null;
+	app.offset_y = b.y - scroll;
+	app.scroll_now = &self.scroll;
 	app.clip = b;
 	if (is_there) return;
 	self.is_layered = true;
@@ -130,7 +137,9 @@ fn void Surface.begin(&self, float radius)
 fn void Surface.end(&self)
 {
 	render::untransform();
+	draw_scroll_bar(self.box, self.scroll.value, self.most);
 	render::unclip();
+	app.scroll_now = null;
 	if (self.is_layered) render::unlayer();
 	self.is_layered = false;
 	app.offset_x = app.offset_y = 0;
@@ -225,7 +234,7 @@ fn bool save_popup() // Whether it is closed now
 	app.is_dirty = true;
 	if (problem.text.len > 0)
 	{
-		app.focus = ui::id_of(FIELD, problem.field.ordinal);
+		set_focus(ui::id_of(FIELD, problem.field.ordinal));
 		return false;
 	}
 	Entry* old = app.is_open ? app.store.find(popup.entry.kind, popup.entry.id) : null;
@@ -488,7 +497,7 @@ fn float draw_remove(float width)
 	float y = 14;
 	y += wrapped(string::tformat("Delete “%s”?", e.title), { 14, y, width - 28, 60 }, p.text, { .size = 14, .is_strong = true }) + 6;
 	String detail = e.kind == CALENDAR ? "Its events stay, without a calendar." : e.kind == EVENT && e.repeat.len > 0
-		? "All its repetitions go, too." : "The history of git still has it.";
+		? "All its repetitions go, too." : "If the folder is in git, its history still has it.";
 	y += wrapped(detail, { 14, y, width - 28, 60 }, p.muted) + 14;
 	button(YES, { width - 6 - 76 - 8 - 76, y, 76, FIELD_HEIGHT }, "Delete", BUTTON);
 	button(NO, { width - 6 - 76, y, 76, FIELD_HEIGHT }, "Keep", MAIN);
@@ -527,7 +536,8 @@ fn float draw_conflict(float width)
 			render::text(when, { 14, y + 28, right, 18 }, p.text);
 		}
 		render::text(string::tformat("Changed by %s", who_changed(&conflict.versions, i)), { 14, y + 48, right, 18 }, p.muted, { .size = 12 });
-		button(KEEP, { width - 12 - 88, y + 21, 88, FIELD_HEIGHT }, "Keep this", BUTTON, i);
+		button(KEEP, { width - 12 - 88, y + 21, 88, FIELD_HEIGHT }, "Keep this", BUTTON, i,
+			string::tformat("Keep this: %s, changed by %s", e.deleted != data::NO_DAY ? "deleted" : e.title, who_changed(&conflict.versions, i)));
 		y += 74 + 4;
 	}
 	y += 8;

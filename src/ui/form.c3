@@ -170,6 +170,6 @@ fn String span_text(long start, long end, bool all_day)
 	if (all_day) return first == last ? "All day" : string::tformat("%s – %s", short_day(first), short_day(last));
 	String from = time_text(dates::minute_in(start));
 	if (start == end) return from;
-	return first == last ? string::tformat("%s – %s", from, time_text(dates::minute_in(end)))
+	return first == last || end - start < dates::DAY_MINUTES ? string::tformat("%s – %s", from, time_text(dates::minute_in(end)))
 		: string::tformat("%s %s – %s %s", short_day(first), from, short_day(last), time_text(dates::minute_in(end)));
 }

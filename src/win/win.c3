@@ -76,7 +76,25 @@ fn uint read_number(String key, String name, uint otherwise) @private => @pool()
 
 fn uint from_bgr(uint color) @private => 0xFF000000 | (color & 0xFF) << 16 | (color & 0xFF00) | (color >> 16 & 0xFF);
 
-fn Look look_now()
+// --look light,accent=FFE600,scale=1.5 tries another setting of Windows without changing it. For tests
+String pretended;
+
+fn String pretend(String name) @private // The value of one of them, or its own name if it has none, or empty
+{
+	foreach (part : pretended.tsplit(","))
+	{
+		if (part == name) return part;
+		if (part.starts_with(name) && part.len > name.len && part[name.len] == '=') return part[name.len + 1..];
+	}
+	return "";
+}
+
+fn float pretended_scale() => @pool()
+{
+	return (float)(pretend("scale").to_double() ?? 0);
+}
+
+fn Look look_now() => @pool()
 {
 	const String PERSONALIZE = `Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`;
 	Look look = { .is_animated = true, .is_translucent = read_number(PERSONALIZE, "EnableTransparency", 1) != 0 };
@@ -85,24 +103,34 @@ fn Look look_now()
 	look.text_scale = (float)read_number(`Software\Microsoft\Accessibility`, "TextScaleFactor", 100) / 100;
 	if (look.text_scale < 1 || look.text_scale > 2.25f) look.text_scale = 1;
 
+	if (pretend("still").len > 0) look.is_animated = false;
+	if (pretend("opaque").len > 0) look.is_translucent = false;
+
 	ContrastTheme theme = { .size = ContrastTheme::size };
-	if (parameters_info(0x42, theme.size, &theme, 0) && theme.flags & 1)
+	bool is_pretended = pretend("contrast").len > 0;
+	if (is_pretended || (parameters_info(0x42, theme.size, &theme, 0) && theme.flags & 1))
 	{
-		uint background = from_bgr(system_color(5));
-		uint text = from_bgr(system_color(8));
+		uint background = is_pretended ? 0xFF2D3236 : from_bgr(system_color(5)); // As "Dusk"
+		uint text = is_pretended ? 0xFFFFFFFF : from_bgr(system_color(8));
+		uint chosen = is_pretended ? 0xFFA1BFDE : from_bgr(system_color(13));
+		uint on_chosen = is_pretended ? 0xFF212D3B : from_bgr(system_color(14));
 		look.is_animated = false;
 		look.is_translucent = false;
 		look.palette = {
 			.is_contrast = true, .is_dark = look::luminance(background) < 0.2f,
 			.pastel = background, .well = background, .field = background, .frost = background, .text = text, .muted = text,
-			.hairline = text, .accent = from_bgr(system_color(13)), .on_accent = from_bgr(system_color(14)), .negative = text,
+			.hairline = text, .accent = chosen, .on_accent = on_chosen, .negative = text,
 			.ink = text
 		};
 		return look;
 	}
 	bool is_dark = read_number(PERSONALIZE, "AppsUseLightTheme", 1) == 0;
-	uint accent = read_number(`Software\Microsoft\Windows\DWM`, "AccentColor", 0xFFD47800); // As BGR
-	look.palette = look::palette_create(from_bgr(accent), is_dark);
+	if (pretend("light").len > 0) is_dark = false;
+	if (pretend("dark").len > 0) is_dark = true;
+	uint accent = from_bgr(read_number(`Software\Microsoft\Windows\DWM`, "AccentColor", 0xFFD47800));
+	String other = pretend("accent");
+	if (other.len > 0) accent = (uint)(other.to_uint(16) ?? 0) | 0xFF000000;
+	look.palette = look::palette_create(accent, is_dark);
 	return look;
 }
 
