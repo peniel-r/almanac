@@ -206,8 +206,8 @@ struct Folder
 
 fn Folder new_folder(String name) // Empty
 {
-	Folder folder = { string::tformat(`build\test-data\%s-%d`, name, (int)win32::getCurrentProcessId()) };
-	(void)win32::createDirectoryW(`build\test-data`.to_temp_wstring()!!, null);
+	Folder folder = { string::tformat(`test-data\%s-%d`, name, (int)win32::getCurrentProcessId()) };
+	(void)win32::createDirectoryW(`test-data`.to_temp_wstring()!!, null);
 	(void)win32::createDirectoryW(folder.path.to_temp_wstring()!!, null);
 	foreach (file : (String[]) { "events.jsonl", "todos.jsonl", "calendars.jsonl", ".gitattributes" })
 	{
