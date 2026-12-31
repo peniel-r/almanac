@@ -122,7 +122,7 @@ struct Ghost // What has just left the list of to-dos (V9)
 	ulong id;
 }
 
-enum DragKind { NONE, WAITING, MOVE, RESIZE, CREATE, TODO }
+enum DragKind { NONE, WAITING, MOVE, RESIZE, CREATE, TODO, SLIDER }
 
 struct Drag
 {
@@ -353,8 +353,7 @@ fn void act(Part* part, bool by_mouse)
 			data::set_text(&app.settings.backdrop, key);
 			apply_look();
 		case SET_OPACITY:
-			data::set_text(&app.settings.opacity, key);
-			apply_look();
+			break; // Handled directly by dragging/clicking the slider or Left/Right keys
 		case SET_TEXT_COLOR:
 			data::set_text(&app.settings.text_color, key);
 			apply_look();
@@ -539,6 +538,11 @@ fn void begin_drag(Part* part, float x, float y)
 			drag.number = (int)part.value;
 		case TODO: drag.then = TODO;
 		case GRID: drag.then = CREATE;
+		case SET_OPACITY:
+			drag.kind = SLIDER;
+			drag.box = part.box;
+			update_transparency_slider(x, part.box);
+			return;
 		default: return;
 	}
 	drag.kind = WAITING;
@@ -566,6 +570,19 @@ fn bool is_at_edge() // The pointer shows that the end can be moved
 	if (app.drag.kind != NONE) return app.drag.kind == RESIZE || (app.drag.kind == WAITING && app.drag.then == RESIZE);
 	Part* part = app.parts.at(app.mouse_x, app.mouse_y);
 	return part && part.is_at_edge(app.mouse_y);
+}
+
+fn void set_transparency_pct(int pct) => @pool()
+{
+	pct = math::clamp(pct, 0, 100);
+	data::set_text(&app.settings.opacity, pct == 0 ? "" : string::tformat("%d", pct));
+	apply_look();
+}
+
+fn void update_transparency_slider(float x, Box box)
+{
+	float ratio = math::clamp((x - (box.x + 8)) / math::max(1.0f, box.width - 16), 0.0f, 1.0f);
+	set_transparency_pct((int)math::round(ratio * 100.0f));
 }
 
 fn void move_drag(float x, float y)
@@ -621,6 +638,8 @@ fn void move_drag(float x, float y)
 				drag.start = at;
 				drag.end = at + 60;
 			}
+		case SLIDER:
+			update_transparency_slider(x, drag.box);
 		default: break;
 	}
 }
@@ -910,6 +929,14 @@ fn bool on_key(win::Key key, bool control, bool shift, bool alt)
 	if (app.question.surface.is_open || app.popup.surface.is_open || is_typing) return false;
 	if (app.in_settings)
 	{
+		if (part && part.action == SET_OPACITY)
+		{
+			int step = shift ? 1 : 5;
+			if (key == LEFT) { set_transparency_pct(app.look.transparency - step); return true; }
+			if (key == RIGHT) { set_transparency_pct(app.look.transparency + step); return true; }
+			if (key == HOME) { set_transparency_pct(0); return true; }
+			if (key == END) { set_transparency_pct(100); return true; }
+		}
 		if (key == UP) { scroll_to(&app.settings_scroll, app.settings_scroll.target - HOUR, app.settings_most); return true; }
 		if (key == DOWN) { scroll_to(&app.settings_scroll, app.settings_scroll.target + HOUR, app.settings_most); return true; }
 		return false;

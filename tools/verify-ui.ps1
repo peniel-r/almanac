@@ -51,6 +51,12 @@ public static class AlmanacTestWin32 {
     public static extern bool IsWindowVisible(IntPtr hWnd);
 
     [DllImport("user32.dll")]
+    public static extern bool IsZoomed(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
     public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
 }
 "@
@@ -110,6 +116,7 @@ function Start-Almanac([string] $Look) {
 }
 
 function Move-ToScreen([IntPtr] $Hwnd, $Screen) {
+    if ([AlmanacTestWin32]::IsZoomed($Hwnd)) { [void][AlmanacTestWin32]::ShowWindow($Hwnd, 4) } # SW_SHOWNOACTIVATE
     $wa = $Screen.WorkingArea
     $w = [Math]::Min(1160, $wa.Width - 20)
     $h = [Math]::Min(660, $wa.Height - 20)
@@ -249,7 +256,7 @@ try {
         Start-Sleep -Milliseconds 300
         $shot = Capture-Window $hwnd 'settings-page'
         $names = (Get-UiaChildren $hwnd) | ForEach-Object { $_.Current.Name }
-        $expected = @('Back to calendar', 'Open folder', 'Choose folder', 'Import .ics', 'Start with Windows', 'PC name', 'Show finished to-dos', 'Light', 'Dark', 'Nord', 'Mocha', 'Acrylic', 'Mica', 'Glass', '75%', 'Cream', 'System accent', 'Accent blue')
+        $expected = @('Back to calendar', 'Open folder', 'Choose folder', 'Import .ics', 'Start with Windows', 'PC name', 'Show finished to-dos', 'Light', 'Dark', 'Nord', 'Mocha', 'Acrylic', 'Mica', 'Glass', 'Transparency', 'System accent', 'Accent blue')
         $missing = $expected | Where-Object { $_ -notin $names }
         $settingsOk = ($missing.Count -eq 0) -and ($shot.Variance -gt 0.0001)
         $settingsDetail = if ($missing.Count -eq 0) { "All $($expected.Count) controls exposed via UIA" } else { "Missing: $($missing -join ', ')" }

@@ -94,7 +94,7 @@ struct Look
 {
 	Palette palette;
 	Backdrop backdrop;
-	float opacity; // 0 = default (translucent header, opaque body); otherwise 0.45..0.90
+	int transparency; // 0 = default (translucent header, opaque body); 1..100 = percentage transparent
 	bool is_animated;
 	bool is_translucent;
 	float text_scale;
@@ -102,7 +102,7 @@ struct Look
 
 fn bool Look.is_same(&self, Look* other)
 {
-	return self.backdrop == other.backdrop && self.opacity == other.opacity && self.is_animated == other.is_animated
+	return self.backdrop == other.backdrop && self.transparency == other.transparency && self.is_animated == other.is_animated
 		&& self.is_translucent == other.is_translucent && self.text_scale == other.text_scale && self.palette.is_same(&other.palette);
 }
 
@@ -145,25 +145,26 @@ fn Look look_now(String theme_pref = "", String accent_pref = "", String anim_pr
 	look.text_scale = (float)read_number(`Software\Microsoft\Accessibility`, "TextScaleFactor", 100) / 100;
 	if (look.text_scale < 1 || look.text_scale > 2.25f) look.text_scale = 1;
 
-	if (anim_pref == "on") look.is_animated = true;
-	if (anim_pref == "off") look.is_animated = false;
-	if (trans_pref == "on") look.is_translucent = true;
-	if (trans_pref == "off") look.is_translucent = false;
+	if (pretended.len == 0)
+	{
+		if (anim_pref == "on") look.is_animated = true;
+		if (anim_pref == "off") look.is_animated = false;
+		if (trans_pref == "on") look.is_translucent = true;
+		if (trans_pref == "off") look.is_translucent = false;
 
-	switch (backdrop_pref)
-	{
-		case "acrylic": look.backdrop = ACRYLIC;
-		case "mica": look.backdrop = MICA;
-		case "mica-alt": look.backdrop = MICA_ALT;
-		case "glass": look.backdrop = GLASS;
-		case "none": look.backdrop = NONE;
-	}
-	switch (opacity_pref)
-	{
-		case "90": look.opacity = 0.90f;
-		case "75": look.opacity = 0.75f;
-		case "60": look.opacity = 0.60f;
-		case "45": look.opacity = 0.45f;
+		switch (backdrop_pref)
+		{
+			case "acrylic": look.backdrop = ACRYLIC;
+			case "mica": look.backdrop = MICA;
+			case "mica-alt": look.backdrop = MICA_ALT;
+			case "glass": look.backdrop = GLASS;
+			case "none": look.backdrop = NONE;
+		}
+		if (opacity_pref.len > 0)
+		{
+			int? pct = opacity_pref.to_int();
+			if (try pct) look.transparency = pct < 0 ? 0 : pct > 100 ? 100 : pct;
+		}
 	}
 	if (!look.is_translucent) look.backdrop = NONE;
 
@@ -172,7 +173,7 @@ fn Look look_now(String theme_pref = "", String accent_pref = "", String anim_pr
 	{
 		look.is_translucent = false;
 		look.backdrop = NONE;
-		look.opacity = 0;
+		look.transparency = 0;
 	}
 
 	ContrastTheme theme = { .size = ContrastTheme::size };
@@ -186,7 +187,7 @@ fn Look look_now(String theme_pref = "", String accent_pref = "", String anim_pr
 		look.is_animated = false;
 		look.is_translucent = false;
 		look.backdrop = NONE;
-		look.opacity = 0;
+		look.transparency = 0;
 		look.palette = {
 			.is_contrast = true, .is_dark = look::luminance(background) < 0.2f,
 			.pastel = background, .well = background, .field = background, .frost = background, .text = text, .muted = text,
@@ -241,31 +242,33 @@ fn void set_backdrop(Window window, Look* look) // Behind the title and the head
 	set_attribute(window, 20, &is_dark, 4);
 
 	Backdrop kind = (look.is_translucent && !look.palette.is_contrast) ? look.backdrop : Backdrop.NONE;
+	Margins all = { -1, -1, -1, -1 };
+	Margins none;
+	int type_none = 1;
+
 	if (kind == GLASS)
 	{
-		if (!set_glass(window, true)) kind = ACRYLIC;
-	}
-	else
-	{
-		set_glass(window, false);
+		// Glass uses SetWindowCompositionAttribute (not DWMWA_SYSTEMBACKDROP_TYPE) and requires zero extended frame margins
+		extend_frame(window, &none);
+		set_attribute(window, 38, &type_none, 4);
+		if (set_glass(window, true)) return;
+		kind = ACRYLIC; // Fall back to Acrylic if unavailable
 	}
 
-	int dwm_type = 1; // TYPE_NONE
+	set_glass(window, false);
+	int dwm_type = 1;
 	switch (kind)
 	{
 		case ACRYLIC: dwm_type = 3;
 		case MICA: dwm_type = 2;
 		case MICA_ALT: dwm_type = 4;
-		case GLASS:
-		case NONE: dwm_type = 1;
+		default: dwm_type = 1;
 	}
-
-	Margins all = { -1, -1, -1, -1 };
-	Margins none;
-	extend_frame(window, kind != NONE ? &all : &none);
-	int reset = 1;
-	if (dwm_type != 1) set_attribute(window, 38, &reset, 4); // Cleanly transition between Mica, Mica Alt, and Acrylic
+	bool typed = dwm_type != 1;
+	extend_frame(window, typed ? &all : &none);
+	if (typed) set_attribute(window, 38, &type_none, 4); // Cleanly transition between Mica, Mica Alt, and Acrylic
 	set_attribute(window, 38, &dwm_type, 4);
+	if (typed) dwm_flush();
 }
 
 // ---- Folders and programs

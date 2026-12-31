@@ -95,14 +95,10 @@ fn void builtin_themes_can_be_read()
 		assert(look::contrast(p.on_accent, p.accent) >= 4.5f, "%s on_accent", t.id);
 		assert(look::contrast(p.accent, p.pastel) >= 3.0f, "%s accent", t.id);
 	}
-	foreach (is_dark : (bool[]) { false, true })
-	{
-		foreach (name : (String[]) { "white", "snow", "cream", "slate", "charcoal", "black", "accent", "mint", "amber" })
-		{
-			Palette p = look::palette_create(0xFF3F7E9C, is_dark);
-			look::apply_text_color(&p, name);
-			assert(look::contrast(p.text, p.pastel) >= 4.5f, "%s text", name);
-			assert(look::contrast(p.muted, p.pastel) >= 4.5f, "%s muted", name);
-		}
-	}
+	Palette light = look::palette_create(0xFF3F7E9C, false);
+	look::apply_text_color(&light, "light");
+	assert(look::luminance(light.text) > 0.8f);
+	Palette dark = look::palette_create(0xFF3F7E9C, true);
+	look::apply_text_color(&dark, "dark");
+	assert(look::luminance(dark.text) < 0.05f);
 }

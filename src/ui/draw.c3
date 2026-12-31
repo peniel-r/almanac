@@ -65,8 +65,8 @@ fn void? draw()
 
 	bool shines = app.look.is_translucent && app.look.backdrop != NONE && !p.is_contrast;
 	float default_header = app.look.backdrop == GLASS ? 0.78f : (app.look.backdrop == MICA || app.look.backdrop == MICA_ALT) ? 0.85f : 0.90f;
-	float header_alpha = app.look.opacity > 0 ? app.look.opacity : default_header;
-	float body_alpha = app.look.opacity > 0 ? app.look.opacity : 1.0f;
+	float body_alpha = app.look.transparency > 0 ? (float)(100 - app.look.transparency) / 100.0f : 1.0f;
+	float header_alpha = app.look.transparency > 0 ? body_alpha : default_header;
 	render::begin(shines ? 0 : p.pastel);
 	render::fill({ 0, 0, app.width, HEADER }, shines ? look::with_opacity(p.frost, header_alpha) : p.frost);
 	render::fill({ 0, HEADER, app.width, app.height - HEADER }, (shines && body_alpha < 1) ? look::with_opacity(p.pastel, body_alpha) : p.pastel);

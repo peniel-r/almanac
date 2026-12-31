@@ -202,35 +202,19 @@ fn bool palette_named(String name, uint custom_accent, bool has_custom_accent, P
 	return false;
 }
 
-fn uint text_preset_color(String name, Palette* p)
-{
-	switch (name)
-	{
-		case "white": return 0xFFFFFFFF;
-		case "snow": return 0xFFE8EEF5;
-		case "cream": return 0xFFF6EEDC;
-		case "slate": return 0xFF334155;
-		case "charcoal": return 0xFF1E242B;
-		case "black": return 0xFF0D1117;
-		case "accent": return p.accent;
-		case "mint": return p.is_dark ? 0xFFA7F3D0 : 0xFF065F46;
-		case "amber": return p.is_dark ? 0xFFFDE68A : 0xFF78350F;
-		default: return 0;
-	}
-}
-
 fn void apply_text_color(Palette* p, String name)
 {
 	if (p.is_contrast || name.len == 0) return;
-	uint color = text_preset_color(name, p);
-	if (color == 0) return;
-	for (int i = 0; i < 60 && contrast(color, p.pastel) < 4.5f; i++) color = mix(color, p.ink, 0.08f);
-	if (contrast(color, p.pastel) < 4.5f) color = p.ink;
-	p.text = color;
-	uint muted = mix(color, p.pastel, 0.25f);
-	for (int i = 0; i < 60 && contrast(muted, p.pastel) < 4.5f; i++) muted = mix(muted, p.ink, 0.08f);
-	if (contrast(muted, p.pastel) < 4.5f) muted = color;
-	p.muted = muted;
+	if (name == "light")
+	{
+		p.text = 0xFFF2F4F8;
+		p.muted = 0xFFC8D0DC;
+	}
+	else if (name == "dark")
+	{
+		p.text = DARK_INK;
+		p.muted = 0xFF4A5564;
+	}
 }
 
 struct Shades // Of an event

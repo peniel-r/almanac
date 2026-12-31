@@ -68,8 +68,9 @@ fn void draw_settings_page()
 fn float settings_card(Box box)
 {
 	Palette* p = &app.look.palette;
-	bool translucent = app.look.is_translucent && app.look.backdrop != NONE && !p.is_contrast && app.look.opacity > 0;
-	uint fill = translucent ? look::with_opacity(p.well, math::min(1.0f, app.look.opacity + 0.12f)) : p.well;
+	bool translucent = app.look.is_translucent && app.look.backdrop != NONE && !p.is_contrast && app.look.transparency > 0;
+	float alpha = math::clamp((float)(100 - app.look.transparency) / 100.0f + 0.08f, 0.08f, 1.0f);
+	uint fill = translucent ? look::with_opacity(p.well, alpha) : p.well;
 	render::fill(box, fill, 8);
 	render::outline(box, p.hairline, 8, hair());
 	return box.bottom();
@@ -254,6 +255,29 @@ fn void settings_choices(Action action, float x, float y, String[] labels, Strin
 	}
 }
 
+fn void draw_slider(Action action, Box box, int pct, String name)
+{
+	Palette* p = &app.look.palette;
+	ulong id = add_part({ .action = action, .role = BUTTON, .box = box, .takes_focus = true }, name);
+	Light light = light_of(id);
+	float track_x = box.x + 8;
+	float track_w = math::max(1.0f, box.width - 16);
+	float mid_y = render::snap(box.y + box.height / 2);
+	float ratio = (float)math::clamp(pct, 0, 100) / 100.0f;
+	float thumb_x = track_x + track_w * ratio;
+
+	// Track
+	render::fill({ track_x, mid_y - 3, track_w, 6 }, p.field, 3);
+	render::outline({ track_x, mid_y - 3, track_w, 6 }, p.hairline, 3, hair());
+	if (ratio > 0) render::fill({ track_x, mid_y - 3, track_w * ratio, 6 }, p.accent, 3);
+
+	// Thumb
+	float r = (app.drag.kind == SLIDER || light.hover > 0) ? 9.0f : 8.0f;
+	Box thumb = { thumb_x - r, mid_y - r, r * 2, r * 2 };
+	render::fill(thumb, p.accent, r);
+	render::outline(thumb, p.on_accent, r, 1.5f);
+}
+
 fn float draw_settings_appearance(float left, float y, float width)
 {
 	Palette* p = &app.look.palette;
@@ -285,19 +309,15 @@ fn float draw_settings_appearance(float left, float y, float width)
 	};
 	String[6] backdrop_labels = { "System", "Acrylic", "Mica", "Mica Alt", "Glass", "None" };
 	String[6] backdrop_keys = { "", "acrylic", "mica", "mica-alt", "glass", "none" };
-	String[5] opacity_labels = { "Default", "90%", "75%", "60%", "45%" };
-	String[5] opacity_keys = { "", "90", "75", "60", "45" };
-	String[10] text_labels = { "Default", "White", "Snow", "Cream", "Slate", "Charcoal", "Black", "Accent", "Mint", "Amber" };
-	String[10] text_keys = { "", "white", "snow", "cream", "slate", "charcoal", "black", "accent", "mint", "amber" };
+	String[3] text_labels = { "Default", "Light", "Dark" };
+	String[3] text_keys = { "", "light", "dark" };
 
 	float themes_h = measure_chips(inner_w, &theme_labels);
 	float backdrops_h = measure_chips(inner_w, &backdrop_labels);
-	float opacity_h = measure_chips(inner_w, &opacity_labels);
-	float text_h = measure_chips(inner_w, &text_labels);
 	bool wraps_accents = inner_w < 350;
 	float accent_h = wraps_accents ? 68 : 32;
-	float card_h = 14 + 26 + (22 + themes_h + 12) + (22 + backdrops_h + 12) + (22 + opacity_h + 12)
-		+ (22 + accent_h + 12) + (22 + text_h + 12) + (22 + 28 + 12) * 2 + 24 + 16;
+	float card_h = 14 + 26 + (22 + themes_h + 12) + (22 + backdrops_h + 12) + (22 + 28 + 12)
+		+ (22 + accent_h + 12) + (22 + 28 + 12) * 3 + 24 + 16;
 	settings_card({ left, y, width, card_h });
 
 	float cy = settings_section_title("Appearance", inner_x, y + 14, inner_w);
@@ -312,10 +332,14 @@ fn float draw_settings_appearance(float left, float y, float width)
 	cy += 22;
 	cy = settings_key_chips(SET_BACKDROP, inner_x, cy, inner_w, &backdrop_labels, &backdrop_keys, app.settings.backdrop) + 12;
 
-	// Transparency / Opacity
-	render::text("Transparency", { inner_x, cy, inner_w, 20 }, p.text, { .size = 12 });
+	// Transparency slider (0-100%)
+	int pct = app.look.transparency;
+	render::text(string::tformat("Transparency (%d%%)", pct), { inner_x, cy, inner_w, 20 }, p.text, { .size = 12 });
 	cy += 22;
-	cy = settings_key_chips(SET_OPACITY, inner_x, cy, inner_w, &opacity_labels, &opacity_keys, app.settings.opacity) + 12;
+	float slider_w = math::min(300.0f, math::max(140.0f, inner_w - 52));
+	draw_slider(SET_OPACITY, { inner_x, cy, slider_w, 28 }, pct, "Transparency");
+	render::text(string::tformat("%d%%", pct), { inner_x + slider_w + 10, cy, 42, 28 }, p.muted);
+	cy += 28 + 12;
 
 	// Accent color
 	render::text("Accent color", { inner_x, cy, inner_w, 20 }, p.text, { .size = 12 });
@@ -340,7 +364,7 @@ fn float draw_settings_appearance(float left, float y, float width)
 	}
 	cy += accent_h + 12;
 
-	// Text color
+	// Text color (Default, Light, Dark)
 	render::text("Text color", { inner_x, cy, inner_w, 20 }, p.text, { .size = 12 });
 	cy += 22;
 	cy = settings_key_chips(SET_TEXT_COLOR, inner_x, cy, inner_w, &text_labels, &text_keys, app.settings.text_color) + 12;
