@@ -163,7 +163,8 @@ fn float draw_settings_view(float left, float y, float width)
 	float inner_w = width - 32;
 	sz cal_count = app.is_open ? app.store.entries[Kind.CALENDAR.ordinal].len() : 0;
 	float cal_h = cal_count > 0 ? 28 + (float)cal_count * 32 : 0;
-	float card_h = 14 + 26 + 22 + 28 + 12 + FIELD_HEIGHT + (cal_h > 0 ? 12 + cal_h : 0) + 16;
+	float hol_h = 28 + 2 * 32;
+	float card_h = 14 + 26 + 22 + 28 + 12 + FIELD_HEIGHT + 12 + hol_h + (cal_h > 0 ? 12 + cal_h : 0) + 16;
 	settings_card({ left, y, width, card_h });
 
 	float cy = settings_section_title("View & calendars", inner_x, y + 14, inner_w);
@@ -182,7 +183,16 @@ fn float draw_settings_view(float left, float y, float width)
 	}
 	cy += 28 + 12;
 	draw_check(SHOW_DONE, "", { inner_x - 6, cy, inner_w + 12, FIELD_HEIGHT }, "Show finished to-dos", app.shows_done, p.accent);
-	cy += FIELD_HEIGHT;
+	cy += FIELD_HEIGHT + 12;
+
+	render::text("Holidays", { inner_x, cy, inner_w, 20 }, p.text, { .size = 12 });
+	cy += 28;
+	Shades us_shades = look::shades_of(BLUE, p);
+	Shades mx_shades = look::shades_of(GREEN, p);
+	draw_check(TOGGLE_HOLIDAYS_US, "", { inner_x - 6, cy, inner_w + 12, 30 }, "US holidays", app.settings.holidays_us, p.is_contrast ? p.accent : us_shades.edge);
+	cy += 32;
+	draw_check(TOGGLE_HOLIDAYS_MX, "", { inner_x - 6, cy, inner_w + 12, 30 }, "Mexican holidays", app.settings.holidays_mx, p.is_contrast ? p.accent : mx_shades.edge);
+	cy += 32;
 
 	if (cal_count > 0)
 	{

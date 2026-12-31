@@ -16,6 +16,8 @@ struct Settings
 	String transparency; // "", "on", or "off"
 	int[4] window; // Left, top, width and height in physical pixels. No width: not known yet
 	bool is_maximized;
+	bool holidays_us;
+	bool holidays_mx;
 	List{String} hidden; // Calendars
 }
 
@@ -78,6 +80,8 @@ fn void? Settings.read_members(&self, String text)
 			case "animation": if (try value) data::set_text(&self.animation, value);
 			case "transparency": if (try value) data::set_text(&self.transparency, value);
 			case "maximized": self.is_maximized = member.value == "true";
+			case "holidays_us": self.holidays_us = member.value == "true";
+			case "holidays_mx": self.holidays_mx = member.value == "true";
 			case "window":
 				String[] numbers = member.value.trim("[] ").tsplit(",");
 				if (numbers.len != 4) break;
@@ -110,8 +114,8 @@ fn String Settings.write(&self) // Temporary
 		out.appendf("%s  \"%s\": ", i == 0 ? "{\n" : ",\n", name);
 		json::write_string(&out, values[i]);
 	}
-	out.appendf(",\n  \"window\": [%d, %d, %d, %d],\n  \"maximized\": %s,\n  \"hidden\": [",
-		self.window[0], self.window[1], self.window[2], self.window[3], self.is_maximized);
+	out.appendf(",\n  \"window\": [%d, %d, %d, %d],\n  \"maximized\": %s,\n  \"holidays_us\": %s,\n  \"holidays_mx\": %s,\n  \"hidden\": [",
+		self.window[0], self.window[1], self.window[2], self.window[3], self.is_maximized, self.holidays_us, self.holidays_mx);
 	foreach (i, id : self.hidden)
 	{
 		if (i > 0) out.append_string(", ");

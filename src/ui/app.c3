@@ -365,6 +365,8 @@ fn void act(Part* part, bool by_mouse)
 			String[3] modes = { "", "on", "off" };
 			data::set_text(&app.settings.transparency, modes[(sz)p.value]);
 			apply_look();
+		case TOGGLE_HOLIDAYS_US: app.settings.holidays_us = !app.settings.holidays_us;
+		case TOGGLE_HOLIDAYS_MX: app.settings.holidays_mx = !app.settings.holidays_mx;
 		case CALENDAR:
 			app.settings.toggle(key);
 		case EDIT_CALENDAR: open_popup(CALENDAR, p.id, key);
@@ -372,7 +374,8 @@ fn void act(Part* part, bool by_mouse)
 		case CONFLICTS: ask(CONFLICT, p.id);
 		case UNREADABLE:
 			if (app.is_open && !app.store.conflicts.len()) win::open_in_explorer(app.settings.folder);
-		case EVENT: open_popup(EVENT, p.id, key, p.value);
+		case EVENT:
+			if (!key.starts_with("holiday:")) open_popup(EVENT, p.id, key, p.value);
 		case TODO: open_popup(TODO, p.id, key);
 		case CELL: new_event(p.id, dates::moment_of((int)p.value, 0), 0, true);
 		case FINISH: finish(key);
@@ -946,6 +949,7 @@ fn bool on_key(win::Key key, bool control, bool shift, bool alt)
 	if (part && part.action == EVENT && alt) return move_event(part, key, shift);
 	if (key == DELETE && part && (part.action == EVENT || part.action == TODO))
 	{
+		if (part.key.starts_with("holiday:")) return true;
 		app.popup.origin = part.id;
 		app.popup.kind = part.action == EVENT ? PopupKind.EVENT : PopupKind.TODO;
 		app.popup.on = data::NO_DAY;

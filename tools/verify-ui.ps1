@@ -122,7 +122,9 @@ function Move-ToScreen([IntPtr] $Hwnd, $Screen) {
     $h = [Math]::Min(660, $wa.Height - 20)
     $x = $wa.X + [int](($wa.Width - $w) / 2)
     $y = $wa.Y + [int](($wa.Height - $h) / 2)
-    # SWP_NOACTIVATE (0x0010) | SWP_NOZORDER (0x0004)
+    # SWP_NOACTIVATE (0x0010) | SWP_NOZORDER (0x0004); set twice so WM_DPICHANGED does not leave it oversized
+    [void][AlmanacTestWin32]::SetWindowPos($Hwnd, [IntPtr]::Zero, $x, $y, $w, $h, 0x0014)
+    Start-Sleep -Milliseconds 80
     [void][AlmanacTestWin32]::SetWindowPos($Hwnd, [IntPtr]::Zero, $x, $y, $w, $h, 0x0014)
 }
 
@@ -256,7 +258,7 @@ try {
         Start-Sleep -Milliseconds 300
         $shot = Capture-Window $hwnd 'settings-page'
         $names = (Get-UiaChildren $hwnd) | ForEach-Object { $_.Current.Name }
-        $expected = @('Back to calendar', 'Open folder', 'Choose folder', 'Import .ics', 'Start with Windows', 'PC name', 'Show finished to-dos', 'Light', 'Dark', 'Nord', 'Mocha', 'Acrylic', 'Mica', 'Glass', 'Transparency', 'System accent', 'Accent blue')
+        $expected = @('Back to calendar', 'Open folder', 'Choose folder', 'Import .ics', 'Start with Windows', 'PC name', 'Show finished to-dos', 'US holidays', 'Mexican holidays', 'Light', 'Dark', 'Nord', 'Mocha', 'Acrylic', 'Mica', 'Glass', 'Transparency', 'System accent', 'Accent blue')
         $missing = $expected | Where-Object { $_ -notin $names }
         $settingsOk = ($missing.Count -eq 0) -and ($shot.Variance -gt 0.0001)
         $settingsDetail = if ($missing.Count -eq 0) { "All $($expected.Count) controls exposed via UIA" } else { "Missing: $($missing -join ', ')" }

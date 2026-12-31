@@ -102,6 +102,35 @@ fn void changes_and_skips_one_occurrence() => @pool()
 	test::eq(count(&store, "2026-12-01", "2026-12-31"), 0);
 }
 
+fn void computes_us_and_mexican_holidays()
+{
+	Moments us;
+	us.init(mem);
+	defer us.free();
+	data::append_holidays(&us, dates::parse_day("2026-01-01")!!, dates::parse_day("2026-12-31")!!, true, false);
+	test::eq(us.len(), 11);
+	test::eq(dates::day_in(us[1].start), dates::parse_day("2026-01-19")!!); // MLK Day
+	test::eq(dates::day_in(us[3].start), dates::parse_day("2026-05-25")!!); // Memorial Day
+	test::eq(dates::day_in(us[6].start), dates::parse_day("2026-09-07")!!); // Labor Day
+	test::eq(dates::day_in(us[9].start), dates::parse_day("2026-11-26")!!); // Thanksgiving
+
+	Moments mx;
+	mx.init(mem);
+	defer mx.free();
+	data::append_holidays(&mx, dates::parse_day("2026-01-01")!!, dates::parse_day("2026-12-31")!!, false, true);
+	test::eq(mx.len(), 7);
+	test::eq(dates::day_in(mx[1].start), dates::parse_day("2026-02-02")!!); // Constitución (1st Mon Feb)
+	test::eq(dates::day_in(mx[2].start), dates::parse_day("2026-03-16")!!); // Benito Juárez (3rd Mon Mar)
+	test::eq(dates::day_in(mx[5].start), dates::parse_day("2026-11-16")!!); // Revolución (3rd Mon Nov)
+
+	Moments mx2030;
+	mx2030.init(mem);
+	defer mx2030.free();
+	data::append_holidays(&mx2030, dates::parse_day("2030-01-01")!!, dates::parse_day("2030-12-31")!!, false, true);
+	test::eq(mx2030.len(), 8); // Includes Oct 1 presidential transition
+	test::eq(dates::day_in(mx2030[5].start), dates::parse_day("2030-10-01")!!);
+}
+
 module almanac::agenda_test;
 import almanac::data, almanac::dates, almanac::store_test;
 

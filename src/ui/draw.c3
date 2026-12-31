@@ -375,8 +375,17 @@ fn Moments moments_of(int first, int last)
 	all.init(mem);
 	if (app.is_open) data::occurrences(&all, &app.store, first, last);
 	for (sz i = all.len(); i > 0; i--) if (app.settings.is_hidden(all[i - 1].entry.calendar)) all.remove_at(i - 1);
-	if (app.is_picture) return all;
 	bool is_changed;
+	if (app.settings.holidays_us || app.settings.holidays_mx)
+	{
+		data::append_holidays(&all, first, last, app.settings.holidays_us, app.settings.holidays_mx);
+		is_changed = true;
+	}
+	if (app.is_picture)
+	{
+		if (is_changed) sort::quicksort(all.array_view(), &data::by_start);
+		return all;
+	}
 	Drag* drag = &app.drag;
 	if (drag.kind == MOVE || drag.kind == RESIZE)
 	{
@@ -410,7 +419,15 @@ fn Moments moments_of(int first, int last)
 fn uint tint_of(Entry* e, Shades* shades)
 {
 	Tint tint = BLUE;
-	if (app.is_open && e.calendar.len > 0)
+	if (e.calendar == data::HOLIDAY_US)
+	{
+		tint = BLUE;
+	}
+	else if (e.calendar == data::HOLIDAY_MX)
+	{
+		tint = GREEN;
+	}
+	else if (app.is_open && e.calendar.len > 0)
 	{
 		Entry* c = app.store.find(CALENDAR, e.calendar);
 		if (c) tint = look::tint_named(c.color);

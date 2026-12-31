@@ -62,8 +62,10 @@ fn void says_what_is_wrong() => @pool()
 fn void settings_survive_damage() => @pool()
 {
 	Settings s;
-	s.read(`{"folder":"D:\\Life","window":[-8,0,1200,800],"maximized":true,"hidden":["work","home"],"later":{"x":[1]},"view":"month","theme":"nord","accent":"teal","backdrop":"mica","opacity":"35","text_color":"light","animation":"off","transparency":"on"}`);
+	s.read(`{"folder":"D:\\Life","window":[-8,0,1200,800],"maximized":true,"holidays_us":true,"holidays_mx":true,"hidden":["work","home"],"later":{"x":[1]},"view":"month","theme":"nord","accent":"teal","backdrop":"mica","opacity":"35","text_color":"light","animation":"off","transparency":"on"}`);
 	test::eq(s.folder, `D:\Life`);
+	test::eq(s.holidays_us, true);
+	test::eq(s.holidays_mx, true);
 	test::eq(s.theme, "nord");
 	test::eq(s.accent, "teal");
 	test::eq(s.backdrop, "mica");
