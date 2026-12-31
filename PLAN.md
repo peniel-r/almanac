@@ -2,7 +2,7 @@
 
 As of 2026-12-30, version 0.1.0, commit `ec45c4f`. Everything in the [design](docs/superpowers/specs/2026-12-30-almanac-design.md) is built. This is what is left, the most useful first. The order is a proposal.
 
-Rules for all of it are in [AGENTS.md](AGENTS.md): no GitHub Actions, no network, no raised budgets, and only a person publishes a release.
+Rules for all of it are in [AGENTS.md](AGENTS.md): no GitHub Actions, no network, no raised budgets, and never publish without being asked.
 
 ## 1. Next
 

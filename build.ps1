@@ -12,9 +12,11 @@
     check    test, asan and bench: run this before a commit
     release  Write the zip and its SHA-256 to dist. Publishes nothing
     install  release, and copy it to %LOCALAPPDATA%\Programs\almanac with a Start menu entry
-    publish  Publish the release on GitHub, after a person has typed its version
+    publish  Publish the release on GitHub (prompts for version, or pass -ConfirmVersion when explicitly asked)
 .PARAMETER Filter
     With test or asan: only the tests whose name contains this
+.PARAMETER ConfirmVersion
+    With publish: explicit version confirmation (must match project.json) for non-interactive runs
 .EXAMPLE
     pwsh -File ./build.ps1 check
 #>
@@ -22,7 +24,8 @@
 param(
     [ValidateSet('build', 'run', 'test', 'asan', 'bench', 'verify', 'check', 'release', 'install', 'publish')]
     [string] $Task = 'build',
-    [string] $Filter
+    [string] $Filter,
+    [string] $ConfirmVersion
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
@@ -87,5 +90,5 @@ switch ($Task) {
         Write-Host '==> All checks passed' -ForegroundColor Green
     }
     { $_ -in 'release', 'install' } { Build-Program 'release'; ./tools/package.ps1 -Exe build/almanac.exe -Install:($Task -eq 'install') }
-    'publish' { ./tools/publish.ps1 }
+    'publish' { ./tools/publish.ps1 -ConfirmVersion $ConfirmVersion }
 }

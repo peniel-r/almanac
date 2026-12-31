@@ -11,7 +11,7 @@ A calendar for Windows 11 in C3. Entries are lines of text that git merges. Read
 
 ## Never
 
-- Commit, push, make a repository on GitHub or publish a release without being asked. Only a person runs `publish`.
+- Commit, push, make a repository on GitHub or publish a release without being asked.
 - Add GitHub Actions or another hosted build.
 - Raise a budget, disable a warning or skip a check to make something pass.
 - Lose an entry. What cannot be read stays in the file, and a real conflict is asked about.
