@@ -18,6 +18,7 @@ extern fn uint system_color(int index) @cname("GetSysColor") @private;
 extern fn int extend_frame(Window window, Margins* margins) @cname("DwmExtendFrameIntoClientArea") @private;
 extern fn int set_attribute(Window window, uint attribute, void* value, uint size) @cname("DwmSetWindowAttribute") @private;
 extern fn int dwm_flush() @cname("DwmFlush") @private;
+extern fn void* get_proc_address(void* mod, ZString name) @cname("GetProcAddress") @private;
 extern fn Win32_BOOL query_counter(long* value) @cname("QueryPerformanceCounter") @private;
 extern fn Win32_BOOL query_frequency(long* value) @cname("QueryPerformanceFrequency") @private;
 extern fn void* shell_execute(Window window, WString verb, WString file, WString parameters, WString folder, int show) @cname("ShellExecuteW") @private;
@@ -80,9 +81,20 @@ fn void wait_for_screen() => dwm_flush();
 
 // ---- How the user has set up Windows
 
+enum Backdrop : (String id, String title)
+{
+	ACRYLIC  { "acrylic", "Acrylic" },
+	MICA     { "mica", "Mica" },
+	MICA_ALT { "mica-alt", "Mica Alt" },
+	GLASS    { "glass", "Glass" },
+	NONE     { "none", "None" },
+}
+
 struct Look
 {
 	Palette palette;
+	Backdrop backdrop;
+	float opacity; // 0 = default (translucent header, opaque body); otherwise 0.45..0.90
 	bool is_animated;
 	bool is_translucent;
 	float text_scale;
@@ -90,8 +102,8 @@ struct Look
 
 fn bool Look.is_same(&self, Look* other)
 {
-	return self.is_animated == other.is_animated && self.is_translucent == other.is_translucent && self.text_scale == other.text_scale
-		&& self.palette.is_same(&other.palette);
+	return self.backdrop == other.backdrop && self.opacity == other.opacity && self.is_animated == other.is_animated
+		&& self.is_translucent == other.is_translucent && self.text_scale == other.text_scale && self.palette.is_same(&other.palette);
 }
 
 fn uint read_number(String key, String name, uint otherwise) @private => @pool()
@@ -124,17 +136,44 @@ fn float pretended_scale() => @pool()
 	return (float)(pretend("scale").to_double() ?? 0);
 }
 
-fn Look look_now() => @pool()
+fn Look look_now(String theme_pref = "", String accent_pref = "", String anim_pref = "", String trans_pref = "", String backdrop_pref = "", String opacity_pref = "", String text_pref = "") => @pool()
 {
 	const String PERSONALIZE = `Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`;
-	Look look = { .is_animated = true, .is_translucent = read_number(PERSONALIZE, "EnableTransparency", 1) != 0 };
+	Look look = { .backdrop = ACRYLIC, .is_animated = true, .is_translucent = read_number(PERSONALIZE, "EnableTransparency", 1) != 0 };
 	Win32_BOOL animates = 1;
 	if (parameters_info(0x1042, 0, &animates, 0)) look.is_animated = animates != 0;
 	look.text_scale = (float)read_number(`Software\Microsoft\Accessibility`, "TextScaleFactor", 100) / 100;
 	if (look.text_scale < 1 || look.text_scale > 2.25f) look.text_scale = 1;
 
+	if (anim_pref == "on") look.is_animated = true;
+	if (anim_pref == "off") look.is_animated = false;
+	if (trans_pref == "on") look.is_translucent = true;
+	if (trans_pref == "off") look.is_translucent = false;
+
+	switch (backdrop_pref)
+	{
+		case "acrylic": look.backdrop = ACRYLIC;
+		case "mica": look.backdrop = MICA;
+		case "mica-alt": look.backdrop = MICA_ALT;
+		case "glass": look.backdrop = GLASS;
+		case "none": look.backdrop = NONE;
+	}
+	switch (opacity_pref)
+	{
+		case "90": look.opacity = 0.90f;
+		case "75": look.opacity = 0.75f;
+		case "60": look.opacity = 0.60f;
+		case "45": look.opacity = 0.45f;
+	}
+	if (!look.is_translucent) look.backdrop = NONE;
+
 	if (pretend("still").len > 0) look.is_animated = false;
-	if (pretend("opaque").len > 0) look.is_translucent = false;
+	if (pretend("opaque").len > 0)
+	{
+		look.is_translucent = false;
+		look.backdrop = NONE;
+		look.opacity = 0;
+	}
 
 	ContrastTheme theme = { .size = ContrastTheme::size };
 	bool is_pretended = pretend("contrast").len > 0;
@@ -146,6 +185,8 @@ fn Look look_now() => @pool()
 		uint on_chosen = is_pretended ? 0xFF212D3B : from_bgr(system_color(14));
 		look.is_animated = false;
 		look.is_translucent = false;
+		look.backdrop = NONE;
+		look.opacity = 0;
 		look.palette = {
 			.is_contrast = true, .is_dark = look::luminance(background) < 0.2f,
 			.pastel = background, .well = background, .field = background, .frost = background, .text = text, .muted = text,
@@ -154,25 +195,77 @@ fn Look look_now() => @pool()
 		};
 		return look;
 	}
-	bool is_dark = read_number(PERSONALIZE, "AppsUseLightTheme", 1) == 0;
-	if (pretend("light").len > 0) is_dark = false;
-	if (pretend("dark").len > 0) is_dark = true;
-	uint accent = from_bgr(read_number(`Software\Microsoft\Windows\DWM`, "AccentColor", 0xFFD47800));
+
 	String other = pretend("accent");
+	bool has_custom_accent = accent_pref.len > 0 || other.len > 0;
+	uint accent = from_bgr(read_number(`Software\Microsoft\Windows\DWM`, "AccentColor", 0xFFD47800));
+	if (accent_pref.len > 0) accent = look::accent_of(look::tint_named(accent_pref));
 	if (other.len > 0) accent = (uint)(other.to_uint(16) ?? 0) | 0xFF000000;
+
+	bool force_light = pretend("light").len > 0;
+	bool force_dark = pretend("dark").len > 0;
+	if (!force_light && !force_dark && look::palette_named(theme_pref, accent, has_custom_accent, &look.palette))
+	{
+		look::apply_text_color(&look.palette, text_pref);
+		return look;
+	}
+
+	bool is_dark = read_number(PERSONALIZE, "AppsUseLightTheme", 1) == 0;
+	if (theme_pref == "light") is_dark = false;
+	if (theme_pref == "dark") is_dark = true;
+	if (force_light) is_dark = false;
+	if (force_dark) is_dark = true;
 	look.palette = look::palette_create(accent, is_dark);
+	if (!force_light && !force_dark) look::apply_text_color(&look.palette, text_pref);
 	return look;
+}
+
+struct AccentPolicy @private { int state; int flags; uint color; int animation; }
+struct WinCompAttrData @private { uint attribute; void* data; usz size; }
+alias SetCompAttrFn @private = fn Win32_BOOL(Window, WinCompAttrData*);
+
+fn bool set_glass(Window window, bool on) @private => @pool()
+{
+	void* user32 = win32::getModuleHandleW("user32.dll".to_temp_wstring()!!);
+	if (!user32) return false;
+	SetCompAttrFn set_comp = (SetCompAttrFn)get_proc_address(user32, "SetWindowCompositionAttribute");
+	if (!set_comp) return false;
+	AccentPolicy policy = { .state = on ? 3 : 0 }; // ACCENT_ENABLE_BLURBEHIND or ACCENT_DISABLED
+	WinCompAttrData data = { .attribute = 19, .data = &policy, .size = AccentPolicy::size };
+	return set_comp(window, &data) != 0;
 }
 
 fn void set_backdrop(Window window, Look* look) // Behind the title and the header
 {
 	Win32_BOOL is_dark = look.palette.is_dark ? 1 : 0;
 	set_attribute(window, 20, &is_dark, 4);
-	int type = look.is_translucent ? 3 : 1; // Acrylic or nothing
+
+	Backdrop kind = (look.is_translucent && !look.palette.is_contrast) ? look.backdrop : Backdrop.NONE;
+	if (kind == GLASS)
+	{
+		if (!set_glass(window, true)) kind = ACRYLIC;
+	}
+	else
+	{
+		set_glass(window, false);
+	}
+
+	int dwm_type = 1; // TYPE_NONE
+	switch (kind)
+	{
+		case ACRYLIC: dwm_type = 3;
+		case MICA: dwm_type = 2;
+		case MICA_ALT: dwm_type = 4;
+		case GLASS:
+		case NONE: dwm_type = 1;
+	}
+
 	Margins all = { -1, -1, -1, -1 };
 	Margins none;
-	extend_frame(window, look.is_translucent ? &all : &none);
-	set_attribute(window, 38, &type, 4);
+	extend_frame(window, kind != NONE ? &all : &none);
+	int reset = 1;
+	if (dwm_type != 1) set_attribute(window, 38, &reset, 4); // Cleanly transition between Mica, Mica Alt, and Acrylic
+	set_attribute(window, 38, &dwm_type, 4);
 }
 
 // ---- Folders and programs

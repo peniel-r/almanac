@@ -8,6 +8,7 @@
     test     Run the tests, which also look for memory that was not freed
     asan     Run the tests with AddressSanitizer
     bench    Compile the release version and compare it with budgets.json. Shows a window for some seconds
+    verify   Run the automated AppDesign UI checklist on the second display
     check    test, asan and bench: run this before a commit
     release  Write the zip and its SHA-256 to dist. Publishes nothing
     install  release, and copy it to %LOCALAPPDATA%\Programs\almanac with a Start menu entry
@@ -19,7 +20,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('build', 'run', 'test', 'asan', 'bench', 'check', 'release', 'install', 'publish')]
+    [ValidateSet('build', 'run', 'test', 'asan', 'bench', 'verify', 'check', 'release', 'install', 'publish')]
     [string] $Task = 'build',
     [string] $Filter
 )
@@ -69,6 +70,7 @@ switch ($Task) {
     'test' { Test-Program 'tests' }
     'asan' { Test-Program 'asan' }
     'bench' { Build-Program 'release'; ./tools/bench.ps1 -Exe build/almanac.exe }
+    'verify' { Build-Program 'debug'; ./tools/verify-ui.ps1 -Exe build/almanac-debug.exe }
     'check' {
         # They have folders of their own, so they compile at the same time. The measurement then has the PC for itself
         $script = $PSCommandPath

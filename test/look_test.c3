@@ -83,3 +83,26 @@ fn void same_palette() // Or every message of Windows about any setting would dr
 	test::eq(dark.is_same(&light), false);
 	test::eq(dark.is_same(&other), false);
 }
+
+fn void builtin_themes_can_be_read()
+{
+	foreach (&t : look::THEMES)
+	{
+		Palette p;
+		assert(look::palette_named(t.id, 0, false, &p), "%s", t.id);
+		assert(look::contrast(p.text, p.pastel) >= 4.5f, "%s text", t.id);
+		assert(look::contrast(p.muted, p.pastel) >= 4.5f, "%s muted", t.id);
+		assert(look::contrast(p.on_accent, p.accent) >= 4.5f, "%s on_accent", t.id);
+		assert(look::contrast(p.accent, p.pastel) >= 3.0f, "%s accent", t.id);
+	}
+	foreach (is_dark : (bool[]) { false, true })
+	{
+		foreach (name : (String[]) { "white", "snow", "cream", "slate", "charcoal", "black", "accent", "mint", "amber" })
+		{
+			Palette p = look::palette_create(0xFF3F7E9C, is_dark);
+			look::apply_text_color(&p, name);
+			assert(look::contrast(p.text, p.pastel) >= 4.5f, "%s text", name);
+			assert(look::contrast(p.muted, p.pastel) >= 4.5f, "%s muted", name);
+		}
+	}
+}

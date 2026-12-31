@@ -154,7 +154,8 @@ fn void button(Action action, Box box, String text, Plate kind, long value = 0, 
 fn void tool(Action action, Box box, Icon icon, String name)
 {
 	ulong id = add_part({ .action = action, .role = BUTTON, .box = box, .takes_focus = true, .has_tip = true }, name);
-	plate(id, box, 6, TOOL, id != 0 && app.popup.surface.is_open && app.popup.origin == id);
+	bool is_on = id != 0 && ((app.popup.surface.is_open && app.popup.origin == id) || (action == SETTINGS && app.in_settings));
+	plate(id, box, 6, TOOL, is_on);
 	draw_icon(icon, box, app.look.palette.text);
 }
 

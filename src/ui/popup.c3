@@ -25,7 +25,7 @@ struct Surface
 	Box box;
 }
 
-enum PopupKind { EVENT, TODO, CALENDAR, SETTINGS }
+enum PopupKind { EVENT, TODO, CALENDAR }
 
 struct Popup
 {
@@ -160,9 +160,9 @@ fn void load_popup(String key) // An empty key for a new one
 	popup.entry.free();
 	popup.problem = "";
 	Entry* e;
-	if (key.len > 0 && app.is_open && popup.kind != SETTINGS) e = app.store.find((Kind)popup.kind.ordinal, key);
+	if (key.len > 0 && app.is_open) e = app.store.find((Kind)popup.kind.ordinal, key);
 	popup.is_new = !e;
-	popup.entry = e ? e.copy() : data::new_entry(popup.kind == SETTINGS ? Kind.TODO : (Kind)popup.kind.ordinal, "");
+	popup.entry = e ? e.copy() : data::new_entry((Kind)popup.kind.ordinal, "");
 	if (!e && popup.kind == CALENDAR) data::set_text(&popup.entry.color, "blue");
 	form::fill(&app.fields, &popup.entry);
 }
@@ -222,21 +222,17 @@ fn void open_popup(PopupKind kind, ulong origin, String key, long part_value = -
 		if (part) popup.surface.origin = part.visible;
 	}
 	popup.surface.open();
-	if (kind == SETTINGS)
-	{
-		app.start_with_windows = win::starts_with_windows();
-		data::set_text(&app.import_note, "");
-		app.focus = ui::id_of(OPEN_FOLDER);
-	}
-	else
-	{
-		app.focus = ui::id_of(FIELD, Field.TITLE.ordinal);
-		app.fields[Field.TITLE.ordinal].select_all();
-	}
+	app.focus = ui::id_of(FIELD, Field.TITLE.ordinal);
+	app.fields[Field.TITLE.ordinal].select_all();
 }
 
 fn void new_event(ulong origin, long start, int minutes, bool all_day)
 {
+	if (origin != 0 && app.popup.surface.is_open && app.popup.origin == origin)
+	{
+		close_popup();
+		return;
+	}
 	if (app.popup.surface.is_open && !leave_popup()) return;
 	// It is in the view at once, and without another origin the popup grows out of it
 	open_popup(EVENT, origin == 0 || all_day ? ui::id_of(EVENT, 0, "") : origin, "");
@@ -265,11 +261,6 @@ fn void close_popup()
 fn bool save_popup() // Whether it is closed now
 {
 	Popup* popup = &app.popup;
-	if (popup.kind == SETTINGS)
-	{
-		close_popup();
-		return true;
-	}
 	Problem problem = form::read(&app.fields, &popup.entry, app.today);
 	popup.problem = problem.text;
 	app.is_dirty = true;
@@ -473,7 +464,7 @@ fn void draw_popup()
 	popup.surface.begin(8);
 	block(popup.surface.box);
 
-	float y = popup.kind == SETTINGS ? draw_settings(width) : draw_form(width);
+	float y = draw_form(width);
 	fit(&popup.surface.height, y);
 	popup.surface.end();
 	app.is_picture = was_picture;
@@ -590,30 +581,6 @@ fn float draw_form(float width)
 	if (!popup.is_new) button(DELETE, { 6, y, 76, FIELD_HEIGHT }, "Delete", BUTTON);
 	button(CANCEL, { width - 6 - 76 - 8 - 76, y, 76, FIELD_HEIGHT }, "Cancel", BUTTON);
 	button(SAVE, { width - 6 - 76, y, 76, FIELD_HEIGHT }, "Save", MAIN);
-	return y + FIELD_HEIGHT + 6;
-}
-
-fn float draw_settings(float width)
-{
-	Palette* p = &app.look.palette;
-	float y = heading("Your files", 8);
-	float height = wrapped(app.settings.folder, { 14, y, width - 28, 60 }, p.text);
-	y += height + 8;
-	button(OPEN_FOLDER, { 6, y, 128, FIELD_HEIGHT }, "Open the folder", BUTTON);
-	button(CHOOSE_FOLDER, { 142, y, 128, FIELD_HEIGHT }, "Choose another", BUTTON);
-	y += FIELD_HEIGHT + 8;
-	button(IMPORT_ICS, { 6, y, 128, FIELD_HEIGHT }, "Import .ics", BUTTON);
-	y += FIELD_HEIGHT + 6;
-	if (app.import_note.len > 0) y += wrapped(app.import_note, { 14, y, width - 28, 80 }, p.text) + 6;
-	y += 6;
-	y = heading("Reminders", y);
-	draw_check(START_WITH_WINDOWS, "", { 6, y, width - 12, FIELD_HEIGHT }, "Start with Windows", app.start_with_windows, p.accent);
-	y += FIELD_HEIGHT + 4;
-	y += wrapped("Closing the window keeps Almanac in the notification area so reminders still appear.", { 14, y, width - 28, 60 }, p.muted) + 12;
-	y = heading("Sync", y);
-	String text = string::tformat("Everything is plain text, one line for each entry, so git can carry it to other PCs and to a phone. Changes on this PC are counted for “%s”.", app.settings.pc);
-	y += wrapped(text, { 14, y, width - 28, 90 }, p.muted) + 12;
-	button(CANCEL, { width - 6 - 76, y, 76, FIELD_HEIGHT }, "Close", BUTTON);
 	return y + FIELD_HEIGHT + 6;
 }
 

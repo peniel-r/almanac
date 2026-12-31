@@ -142,6 +142,97 @@ fn Tint tint_named(String name)
 	return BLUE;
 }
 
+fn uint accent_of(Tint tint) => tint == GRAY ? 0xFF70757A : from_hsl(tint.hue, 0.72f, 0.46f);
+
+struct ThemeSpec
+{
+	String id;
+	String title;
+	bool is_dark;
+	uint pastel;
+	uint well;
+	uint field;
+	uint frost;
+	uint text;
+	uint muted;
+	uint accent;
+	uint negative;
+}
+
+const ThemeSpec[*] THEMES = {
+	// Nord (https://www.nordtheme.com, MIT)
+	{ "nord", "Nord", true, 0xFF2E3440, 0xFF3B4252, 0xFF252A34, 0xFF343B49, 0xFFECEFF4, 0xFFA5AEBF, 0xFF88C0D0, 0xFFBF616A },
+	// Catppuccin (https://catppuccin.com, MIT)
+	{ "catppuccin-latte", "Latte", false, 0xFFEFF1F5, 0xFFE6E9EF, 0xFFDCE0E8, 0xFFF5F7FA, 0xFF4C4F69, 0xFF5C5F77, 0xFF8839EF, 0xFFD20F39 },
+	{ "catppuccin-frappe", "Frappé", true, 0xFF303446, 0xFF292C3C, 0xFF232634, 0xFF373B4E, 0xFFC6D0F5, 0xFFA5ADCE, 0xFFCA9EE6, 0xFFE78284 },
+	{ "catppuccin-macchiato", "Macchiato", true, 0xFF24273A, 0xFF1E2030, 0xFF181926, 0xFF2C3046, 0xFFCAD3F5, 0xFFA5ADCB, 0xFFC6A0F6, 0xFFED8796 },
+	{ "catppuccin-mocha", "Mocha", true, 0xFF1E1E2E, 0xFF181825, 0xFF11111B, 0xFF26263A, 0xFFCDD6F4, 0xFFA6ADC8, 0xFFCBA6F7, 0xFFF38BA8 },
+	// Brim example themes
+	{ "aurora", "Aurora", true, 0xFF0B1220, 0xFF131D30, 0xFF080E1A, 0xFF17243A, 0xFFE3F1F4, 0xFF8FA6B8, 0xFF5EEAD4, 0xFFFB7185 },
+	{ "ember", "Ember", true, 0xFF1A1210, 0xFF261B17, 0xFF130D0B, 0xFF2E201B, 0xFFF7E9DF, 0xFFB09A8C, 0xFFFF8A4C, 0xFFFF5D5D },
+	{ "grove", "Grove", true, 0xFF18211B, 0xFF222E26, 0xFF121914, 0xFF29362D, 0xFFE6EEDF, 0xFF97A892, 0xFFA3C585, 0xFFE58A7B },
+	{ "parchment", "Parchment", false, 0xFFF4ECD8, 0xFFECE0C4, 0xFFE4D7B8, 0xFFF8F2E4, 0xFF3B2F22, 0xFF6B5A45, 0xFF8C4A1F, 0xFFA32A1E },
+	{ "sakura", "Sakura", false, 0xFFFFF3F6, 0xFFFCE7ED, 0xFFF9DCE4, 0xFFFFF8FA, 0xFF4A2C37, 0xFF7B5463, 0xFFC2386B, 0xFFC4283C },
+};
+
+fn bool palette_named(String name, uint custom_accent, bool has_custom_accent, Palette* out)
+{
+	foreach (&t : THEMES)
+	{
+		if (t.id != name) continue;
+		Palette p = {
+			.is_dark = t.is_dark,
+			.pastel = t.pastel,
+			.well = t.well,
+			.field = t.field,
+			.frost = t.frost,
+			.text = t.text,
+			.muted = t.muted,
+			.hairline = t.is_dark ? 0x26FFFFFF : 0x26000000,
+			.accent = has_custom_accent ? (custom_accent | 0xFF000000) : t.accent,
+			.negative = t.negative,
+			.ink = t.is_dark ? 0xFFFFFFFF : 0xFF000000,
+		};
+		for (int i = 0; i < 40 && contrast(p.accent, p.pastel) < 3; i++) p.accent = mix(p.accent, p.ink, 0.05f);
+		for (int i = 0; i < 40 && contrast(p.muted, p.pastel) < 4.5f; i++) p.muted = mix(p.muted, p.text, 0.05f);
+		p.on_accent = readable_on(p.accent);
+		*out = p;
+		return true;
+	}
+	return false;
+}
+
+fn uint text_preset_color(String name, Palette* p)
+{
+	switch (name)
+	{
+		case "white": return 0xFFFFFFFF;
+		case "snow": return 0xFFE8EEF5;
+		case "cream": return 0xFFF6EEDC;
+		case "slate": return 0xFF334155;
+		case "charcoal": return 0xFF1E242B;
+		case "black": return 0xFF0D1117;
+		case "accent": return p.accent;
+		case "mint": return p.is_dark ? 0xFFA7F3D0 : 0xFF065F46;
+		case "amber": return p.is_dark ? 0xFFFDE68A : 0xFF78350F;
+		default: return 0;
+	}
+}
+
+fn void apply_text_color(Palette* p, String name)
+{
+	if (p.is_contrast || name.len == 0) return;
+	uint color = text_preset_color(name, p);
+	if (color == 0) return;
+	for (int i = 0; i < 60 && contrast(color, p.pastel) < 4.5f; i++) color = mix(color, p.ink, 0.08f);
+	if (contrast(color, p.pastel) < 4.5f) color = p.ink;
+	p.text = color;
+	uint muted = mix(color, p.pastel, 0.25f);
+	for (int i = 0; i < 60 && contrast(muted, p.pastel) < 4.5f; i++) muted = mix(muted, p.ink, 0.08f);
+	if (contrast(muted, p.pastel) < 4.5f) muted = color;
+	p.muted = muted;
+}
+
 struct Shades // Of an event
 {
 	uint plate; // Behind its text

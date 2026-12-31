@@ -2,7 +2,7 @@
 module almanac::form;
 import almanac::data, almanac::dates, almanac::edit;
 
-enum Field { TITLE, START_DAY, START_TIME, END_DAY, END_TIME, UNTIL, DUE, PLACE, NOTES, ADD }
+enum Field { TITLE, START_DAY, START_TIME, END_DAY, END_TIME, UNTIL, DUE, PLACE, NOTES, ADD, PC_NAME }
 
 const sz FIELDS = Field::len;
 const String[7] WEEKDAYS = { "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday" };

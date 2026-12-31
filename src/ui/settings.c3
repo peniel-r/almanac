@@ -7,6 +7,13 @@ struct Settings
 	String folder;
 	String pc;
 	String view;
+	String theme;        // "", "light", "dark", or a built-in theme ("nord", "catppuccin-mocha", ...)
+	String accent;       // "", or a Tint name ("blue", "green", ...)
+	String backdrop;     // "", "acrylic", "mica", "mica-alt", "glass", or "none"
+	String opacity;      // "", "90", "75", "60", or "45"
+	String text_color;   // "", "white", "snow", "cream", "slate", "charcoal", "black", "accent", "mint", or "amber"
+	String animation;    // "", "on", or "off"
+	String transparency; // "", "on", or "off"
 	int[4] window; // Left, top, width and height in physical pixels. No width: not known yet
 	bool is_maximized;
 	List{String} hidden; // Calendars
@@ -14,7 +21,7 @@ struct Settings
 
 fn void Settings.free(&self)
 {
-	foreach (text : (String*[]) { &self.folder, &self.pc, &self.view }) data::set_text(text, "");
+	foreach (text : (String*[]) { &self.folder, &self.pc, &self.view, &self.theme, &self.accent, &self.backdrop, &self.opacity, &self.text_color, &self.animation, &self.transparency }) data::set_text(text, "");
 	foreach (&id : self.hidden) id.free(mem);
 	self.hidden.free();
 	*self = {};
@@ -63,6 +70,13 @@ fn void? Settings.read_members(&self, String text)
 			case "folder": if (try value) data::set_text(&self.folder, value);
 			case "pc": if (try value) data::set_text(&self.pc, value);
 			case "view": if (try value) data::set_text(&self.view, value);
+			case "theme": if (try value) data::set_text(&self.theme, value);
+			case "accent": if (try value) data::set_text(&self.accent, value);
+			case "backdrop": if (try value) data::set_text(&self.backdrop, value);
+			case "opacity": if (try value) data::set_text(&self.opacity, value);
+			case "text_color": if (try value) data::set_text(&self.text_color, value);
+			case "animation": if (try value) data::set_text(&self.animation, value);
+			case "transparency": if (try value) data::set_text(&self.transparency, value);
 			case "maximized": self.is_maximized = member.value == "true";
 			case "window":
 				String[] numbers = member.value.trim("[] ").tsplit(",");
@@ -89,10 +103,12 @@ fn String Settings.write(&self) // Temporary
 {
 	DString out;
 	out.tinit();
-	foreach (i, name : (String[]) { "folder", "pc", "view" })
+	String[10] names = { "folder", "pc", "view", "theme", "accent", "backdrop", "opacity", "text_color", "animation", "transparency" };
+	String[10] values = { self.folder, self.pc, self.view, self.theme, self.accent, self.backdrop, self.opacity, self.text_color, self.animation, self.transparency };
+	foreach (i, name : names)
 	{
 		out.appendf("%s  \"%s\": ", i == 0 ? "{\n" : ",\n", name);
-		json::write_string(&out, i == 0 ? self.folder : i == 1 ? self.pc : self.view);
+		json::write_string(&out, values[i]);
 	}
 	out.appendf(",\n  \"window\": [%d, %d, %d, %d],\n  \"maximized\": %s,\n  \"hidden\": [",
 		self.window[0], self.window[1], self.window[2], self.window[3], self.is_maximized);

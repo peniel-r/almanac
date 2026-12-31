@@ -62,8 +62,15 @@ fn void says_what_is_wrong() => @pool()
 fn void settings_survive_damage() => @pool()
 {
 	Settings s;
-	s.read(`{"folder":"D:\\Life","window":[-8,0,1200,800],"maximized":true,"hidden":["work","home"],"later":{"x":[1]},"view":"month"}`);
+	s.read(`{"folder":"D:\\Life","window":[-8,0,1200,800],"maximized":true,"hidden":["work","home"],"later":{"x":[1]},"view":"month","theme":"nord","accent":"teal","backdrop":"mica","opacity":"75","text_color":"cream","animation":"off","transparency":"on"}`);
 	test::eq(s.folder, `D:\Life`);
+	test::eq(s.theme, "nord");
+	test::eq(s.accent, "teal");
+	test::eq(s.backdrop, "mica");
+	test::eq(s.opacity, "75");
+	test::eq(s.text_color, "cream");
+	test::eq(s.animation, "off");
+	test::eq(s.transparency, "on");
 	test::eq(s.window[0], -8);
 	assert(s.is_hidden("home"));
 	s.toggle("home");

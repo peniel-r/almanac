@@ -19,8 +19,10 @@ struct App
 	Settings settings;
 	win::Look look;
 	bool is_open;        // The store could be read
+	bool in_settings;    // Full-window Settings page is shown
 	bool start_with_windows;
 	String import_note;  // Result of the last .ics import. Owned
+	String pc_note;      // Result of saving the PC name. Owned
 	String trouble;      // What went wrong with the files. Owned
 	float width;
 	float height;
@@ -45,9 +47,11 @@ struct App
 	Spring grid_scroll;  // Of the hours
 	Spring list_scroll;  // Of the agenda
 	Spring todo_scroll;
+	Spring settings_scroll;
 	float grid_most;     // How far they go
 	float list_most;
 	float todo_most;
+	float settings_most;
 	Spring* scroll_now;  // For the parts that are being added
 	Box clip;
 	float offset_x;      // Of the surface that is being drawn
@@ -143,7 +147,8 @@ App app;
 
 fn void start()
 {
-	app.look = win::look_now();
+	Settings* s = &app.settings;
+	app.look = win::look_now(s.theme, s.accent, s.animation, s.transparency, s.backdrop, s.opacity, s.text_color);
 	app.parts.all.init(mem);
 	app.places.init(mem);
 	app.ghosts.init(mem);
@@ -184,6 +189,7 @@ fn void stop()
 	app.question.pending.free();
 	data::set_text(&app.question.id, "");
 	data::set_text(&app.import_note, "");
+	data::set_text(&app.pc_note, "");
 	data::set_text(&app.trouble, "");
 	data::set_text(&tip.text, "");
 	Settings settings = app.settings;
@@ -214,11 +220,17 @@ fn void on_files_changed() // By git, an editor, or by ourselves
 
 fn bool on_look_changed() // Whether it has really changed. Some programs announce other settings whenever a window gets the focus
 {
-	Look look = win::look_now();
+	Settings* s = &app.settings;
+	Look look = win::look_now(s.theme, s.accent, s.animation, s.transparency, s.backdrop, s.opacity, s.text_color);
 	if (look.is_same(&app.look)) return false;
 	app.look = look;
 	app.is_dirty = true;
 	return true;
+}
+
+fn void apply_look()
+{
+	if (on_look_changed() && app.window) win::set_backdrop(app.window, &app.look);
 }
 
 fn void on_minute()
@@ -308,13 +320,52 @@ fn void act(Part* part, bool by_mouse)
 	String key = p.key.tcopy();
 	switch (p.action)
 	{
-		case PREVIOUS: go(-1);
-		case NEXT: go(1);
-		case TODAY: show(app.view, app.today);
-		case SHOW_VIEW: show((View)p.value, app.day);
+		case PREVIOUS:
+			if (app.in_settings) close_settings();
+			go(-1);
+		case NEXT:
+			if (app.in_settings) close_settings();
+			go(1);
+		case TODAY:
+			if (app.in_settings) close_settings();
+			show(app.view, app.today);
+		case SHOW_VIEW:
+			if (app.in_settings) close_settings();
+			show((View)p.value, app.day);
 		case DAY: show(p.key == "mini" ? app.view : View.DAY, (int)p.value);
-		case NEW_EVENT: new_event(p.id, default_start(), 60, false);
-		case SETTINGS: open_popup(SETTINGS, p.id, "");
+		case NEW_EVENT:
+			if (app.in_settings) close_settings();
+			new_event(p.id, default_start(), 60, false);
+		case SETTINGS:
+			if (app.in_settings) { close_settings(); } else { open_settings(); }
+		case CLOSE_SETTINGS: close_settings();
+		case SAVE_PC: save_pc_name();
+		case SET_DEFAULT_VIEW:
+			app.view = (View)p.value;
+			if (app.settings.view != app.view.name) data::set_text(&app.settings.view, app.view.name);
+		case SET_THEME:
+			data::set_text(&app.settings.theme, key);
+			apply_look();
+		case SET_ACCENT:
+			data::set_text(&app.settings.accent, key);
+			apply_look();
+		case SET_BACKDROP:
+			data::set_text(&app.settings.backdrop, key);
+			apply_look();
+		case SET_OPACITY:
+			data::set_text(&app.settings.opacity, key);
+			apply_look();
+		case SET_TEXT_COLOR:
+			data::set_text(&app.settings.text_color, key);
+			apply_look();
+		case SET_ANIMATION:
+			String[3] modes = { "", "on", "off" };
+			data::set_text(&app.settings.animation, modes[(sz)p.value]);
+			apply_look();
+		case SET_TRANSPARENCY:
+			String[3] modes = { "", "on", "off" };
+			data::set_text(&app.settings.transparency, modes[(sz)p.value]);
+			apply_look();
 		case CALENDAR:
 			app.settings.toggle(key);
 		case EDIT_CALENDAR: open_popup(CALENDAR, p.id, key);
@@ -344,6 +395,47 @@ fn void act(Part* part, bool by_mouse)
 		case NO: close_question();
 		default: break;
 	}
+}
+
+fn void open_settings()
+{
+	if (app.popup.surface.is_open && !leave_popup()) return;
+	if (app.question.surface.is_open) close_question();
+	app.start_with_windows = win::starts_with_windows();
+	data::set_text(&app.import_note, "");
+	data::set_text(&app.pc_note, "");
+	app.fields[Field.PC_NAME.ordinal].init(app.settings.pc);
+	app.settings_scroll.set(0);
+	app.in_settings = true;
+	app.focus = ui::id_of(CLOSE_SETTINGS);
+	app.is_dirty = true;
+}
+
+fn void close_settings()
+{
+	if (!app.in_settings) return;
+	app.in_settings = false;
+	app.focus = ui::id_of(SETTINGS);
+	app.is_dirty = true;
+}
+
+fn void save_pc_name() => @pool()
+{
+	String name = app.fields[Field.PC_NAME.ordinal].str().trim().to_lower_tcopy();
+	if (name.len == 0)
+	{
+		data::set_text(&app.pc_note, "Enter a name for this PC.");
+		return;
+	}
+	if (name == data::BY_HAND)
+	{
+		data::set_text(&app.pc_note, "“hand” is reserved for manual edits.");
+		return;
+	}
+	data::set_text(&app.settings.pc, name);
+	if (app.is_open) data::set_text(&app.store.pc, name);
+	app.fields[Field.PC_NAME.ordinal].init(name);
+	data::set_text(&app.pc_note, "Saved");
 }
 
 fn void choose_folder()
@@ -675,7 +767,12 @@ fn void on_wheel(float lines)
 	}
 	Spring* scroll = null;
 	float most;
-	if (app.mouse_x > app.width - TODO_WIDTH && has_todo_panel())
+	if (app.in_settings)
+	{
+		scroll = &app.settings_scroll;
+		most = app.settings_most;
+	}
+	else if (app.mouse_x > app.width - TODO_WIDTH && has_todo_panel())
 	{
 		scroll = &app.todo_scroll;
 		most = app.todo_most;
@@ -709,6 +806,7 @@ fn void set_focus(ulong id) // By the keyboard
 	if (part && part.scroll)
 	{
 		float most = part.scroll == &app.todo_scroll ? app.todo_most : part.scroll == &app.list_scroll ? app.list_most
+			: part.scroll == &app.settings_scroll ? app.settings_most
 			: part.scroll == &app.popup.surface.scroll ? app.popup.surface.most
 			: part.scroll == &app.question.surface.scroll ? app.question.surface.most : app.grid_most;
 		float above = part.visible.y - part.box.y;
@@ -771,6 +869,10 @@ fn bool on_key(win::Key key, bool control, bool shift, bool alt)
 		{
 			close_popup();
 		}
+		else if (app.in_settings)
+		{
+			close_settings();
+		}
 		else
 		{
 			app.focus = 0;
@@ -789,6 +891,11 @@ fn bool on_key(win::Key key, bool control, bool shift, bool alt)
 		add_todo();
 		return true;
 	}
+	if (key == ENTER && is_typing && field == PC_NAME)
+	{
+		save_pc_name();
+		return true;
+	}
 	if (part && !is_typing && (key == ENTER || key == SPACE))
 	{
 		app.shows_focus = true;
@@ -801,6 +908,12 @@ fn bool on_key(win::Key key, bool control, bool shift, bool alt)
 		return true;
 	}
 	if (app.question.surface.is_open || app.popup.surface.is_open || is_typing) return false;
+	if (app.in_settings)
+	{
+		if (key == UP) { scroll_to(&app.settings_scroll, app.settings_scroll.target - HOUR, app.settings_most); return true; }
+		if (key == DOWN) { scroll_to(&app.settings_scroll, app.settings_scroll.target + HOUR, app.settings_most); return true; }
+		return false;
+	}
 
 	// Shortcuts of the window
 	if (part && part.action == EVENT && alt) return move_event(part, key, shift);

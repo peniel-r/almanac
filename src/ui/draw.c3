@@ -56,26 +56,37 @@ fn void? draw()
 	tick(&app.grid_scroll, 1);
 	tick(&app.list_scroll, 1);
 	tick(&app.todo_scroll, 1);
+	tick(&app.settings_scroll, 1);
 	if (app.slide.is_on)
 	{
 		tick(&app.slide.way, 72);
 		if (app.slide.way.value == 1) app.slide.is_on = false;
 	}
 
-	bool shines = app.look.is_translucent && !p.is_contrast;
+	bool shines = app.look.is_translucent && app.look.backdrop != NONE && !p.is_contrast;
+	float default_header = app.look.backdrop == GLASS ? 0.78f : (app.look.backdrop == MICA || app.look.backdrop == MICA_ALT) ? 0.85f : 0.90f;
+	float header_alpha = app.look.opacity > 0 ? app.look.opacity : default_header;
+	float body_alpha = app.look.opacity > 0 ? app.look.opacity : 1.0f;
 	render::begin(shines ? 0 : p.pastel);
-	render::fill({ 0, 0, app.width, HEADER }, shines ? look::with_opacity(p.frost, 0.90f) : p.frost);
-	render::fill({ 0, HEADER, app.width, app.height - HEADER }, p.pastel);
+	render::fill({ 0, 0, app.width, HEADER }, shines ? look::with_opacity(p.frost, header_alpha) : p.frost);
+	render::fill({ 0, HEADER, app.width, app.height - HEADER }, (shines && body_alpha < 1) ? look::with_opacity(p.pastel, body_alpha) : p.pastel);
 
 	// Below a question, everything steps back to 40% (M6). What opened it stays as it is
 	float veil = app.question.surface.is_visible() ? math::clamp(app.question.surface.y.value, 0.0f, 1.0f) : 0;
 	if (p.is_contrast) veil = 0;
 	if (veil > 0) render::layer({ 0, 0, app.width, app.height }, 1 - 0.6f * veil);
 	draw_header();
-	draw_view_area();
-	if (has_sidebar()) draw_sidebar();
-	if (has_todo_panel()) draw_todos();
-	draw_dragged();
+	if (app.in_settings)
+	{
+		draw_settings_page();
+	}
+	else
+	{
+		draw_view_area();
+		if (has_sidebar()) draw_sidebar();
+		if (has_todo_panel()) draw_todos();
+		draw_dragged();
+	}
 	if (veil > 0) render::unlayer();
 
 	draw_popup();
